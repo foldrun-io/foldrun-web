@@ -6,6 +6,8 @@ import { flowMailText } from "@/platform/failure-mail";
 import { mailFaceOf, BRANDS, type Brand } from "@/platform/team-brand";
 import { sendMail, type MailCategory } from "@/lib/mail";
 
+import type { SharedMail } from "@/server/mail-shared";
+
 export interface PreviewMail { brand: Brand; id: string; subject: string; html: string; text: string }
 
 export async function previewMails(): Promise<PreviewMail[]> {
@@ -17,7 +19,8 @@ export async function previewMails(): Promise<PreviewMail[]> {
   process.env.FOLDRUN_SECRET_KEY ??= "preview-only-install-key-0123456789";
   const mail = await import("@/server/email");
   const fa = await import("@/server/mail-fa");
-  const { codeMailText } = await import("@/server/code-lifetime");
+  const { CODE_MS } = await import("@/server/code-lifetime");
+  const shared = await import("@/server/mail-shared");
   const { expiryNotice } = await import("@/server/key-expiry");
   const { joinedMail, inviteMail } = await import("@/server/waitlist");
   const got: PreviewMail[] = [];
@@ -29,10 +32,12 @@ export async function previewMails(): Promise<PreviewMail[]> {
       const url = `${origin}/verify?token=eyJ1IjoiMTIzNDU2Nzg5MCJ9.sample`;
       const to = "sara@example.com", org = "acme", soon = new Date("2027-01-15T09:00:00Z");
       const cred = { key: "re_preview", from: ca ? "CloudAgent <no-reply@cloudagent.ir>" : "foldrun <hello@foldrun.io>" };
-      const post = (category: MailCategory, m: { subject: string; text: string }, workspace?: string) => sendMail({ tenant: org, mail: cred, face: mailFaceOf(brand), to, category, workspace, ...m });
-      const locale = ca ? "fa" : "en";
+      const post = (category: MailCategory, m: { subject: string; text: string } & Partial<SharedMail["layout"]>, workspace?: string) => sendMail({ tenant: org, mail: cred, face: mailFaceOf(brand), to, category, workspace, ...m });
+      const locale = ca ? "fa" as const : "en" as const;
+      const family = (category: MailCategory, m: SharedMail) => post(category, { subject: m.subject, text: m.text, ...m.layout });
       const all: Record<string, () => Promise<unknown>> = {
-        "auth.code": () => post("security", ca ? fa.signInCodeMail("482913", name) : { subject: `Your ${name} sign-in code`, text: codeMailText("482913", name) }),
+        "auth.code": () => family("security", shared.codeMail("signin", "482913", CODE_MS, name, locale)),
+        "auth.code.signup": () => family("security", shared.codeMail("signup", "730215", CODE_MS, name, locale)),
         "auth.code.unverified": () => mail.sendUnverifiedCodeEmail(org, to, url, "203.0.113.7", brand),
         "auth.reset": () => mail.sendResetEmail(org, to, url, "203.0.113.7", brand),
         "auth.confirm": () => mail.sendVerifyEmail(org, to, url, { brand }),
@@ -40,10 +45,15 @@ export async function previewMails(): Promise<PreviewMail[]> {
         "auth.contact_changed": () => mail.sendEmailChangedNotice(org, to, "new@example.com", brand),
         "auth.contact_changed.confirm": () => mail.sendEmailChangeConfirm(org, "new@example.com", to, url, "u1", brand),
         "auth.contact_changed.taken": () => mail.sendEmailTakenNotice(org, to, "old@example.com", brand),
-        "auth.factor_changed": () => mail.platformSend(org, to, ...(ca ? (({ subject, text }) => [subject, text] as const)(fa.securityNoticeMail("رمز عبور شما تغییر کرد", to, "203.0.113.7", name)) : [`${name}: your password was changed`, `Your password was changed on the ${name} profile for ${to} (from 203.0.113.7).\n\nIf this was you, there is nothing to do.\n`] as const), undefined, "security", undefined, brand),
-        "organization.invite": () => mail.sendInviteEmail(org, to, url, { from: "ali@example.com", role: "editor", scope: "all projects", expires: soon }, brand),
-        "organization.invite_result": () => post("invites", ca ? fa.inviteResultMail("accepted", to, org) : { subject: `Invite accepted: ${to}`, text: `${to} accepted your invite and is now in the organization "${org}".\n` }),
-        "account.welcome": () => post("account", ca ? fa.welcomeMail(name, org, fa.welcomeAmount(5, 500)) : { subject: `Welcome to ${name}`, text: `Your organization "${org}" received a welcome gift of 500 credits. You can run your first flow without topping up.` }),
+        "auth.factor_changed": () => family("security", shared.factorMail({ factor: "passkey", change: "added", name: "MacBook" }, `${origin}/dashboard/profile`, name, locale)),
+        "auth.factor_changed.totp": () => family("security", shared.factorMail({ factor: "totp", change: "removed" }, `${origin}/dashboard/profile`, name, locale)),
+        "auth.password_changed": () => mail.platformSend(org, to, ...(ca ? (({ subject, text }) => [subject, text] as const)(fa.securityNoticeMail("رمز عبور شما تغییر کرد", to, "203.0.113.7", name)) : [`${name}: your password was changed`, `Your password was changed on the ${name} profile for ${to} (from 203.0.113.7).
+
+If this was you, there is nothing to do.
+`] as const), undefined, "security", undefined, brand),
+        "organization.invite": () => mail.sendInviteEmail(org, to, url, { from: "ali@example.com", role: "editor", scope: "all projects", expires: new Date(Date.now() + 7 * 86_400_000) }, brand),
+        "organization.invite_result": () => family("invites", shared.inviteResultMail("accepted", to, org, `${origin}/dashboard/settings?tab=members`, locale)),
+        "account.welcome": () => family("account", shared.welcomeMail({ organization: org, amount: ca ? fa.welcomeAmount(5, 500) : "500 credits", url: `${origin}/dashboard` }, name, locale)),
         "account.key_expiry": () => post("security", expiryNotice({ label: "ci", prefix: "fr_ab12", expiresAt: soon.toISOString(), tenant: org }, origin, brand)),
         "waitlist.joined": () => post("security", joinedMail(brand, 12, locale)),
         "waitlist.invite": () => post("security", inviteMail(brand, url, soon, locale)),

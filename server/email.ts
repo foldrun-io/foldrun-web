@@ -20,6 +20,8 @@ import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
 import * as fa from "./mail-fa.ts";
+import { factorMail, inviteMail, welcomeMail, type FactorChange, type SharedMail } from "./mail-shared.ts";
+import { installOrigin } from "./auth-flows.ts";
 import { teamBrand, installMailFor, mailFaceOf, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 export { brandedMail, senderFor } from "@/platform/team-brand";
 
@@ -29,6 +31,11 @@ export { brandedMail, senderFor } from "@/platform/team-brand";
 // (platform team-brand.ts), so a CloudAgent team never gets a foldrun mail;
 // a route that knows the page's brand passes it (server/brand.ts mailBrand).
 const brandOf = async (tenant: string, brand: Brand | undefined): Promise<Brand> => brand ?? (await teamBrand(tenant));
+
+/** The brand's language, and its dashboard's address ("" when the install has none). */
+export const mailLang = (b: Brand) => (b === "cloudagent" ? "fa" as const : "en" as const);
+export const dashboardOf = (b: Brand): string => (mailFaceOf(b)?.origin ?? installOrigin() ?? "").replace(/\/+$/, "");
+const page = (b: Brand, path: string) => { const o = dashboardOf(b); return o ? `${o}${path}` : ""; };
 
 /** The sender for sign-in, recovery and security mail: the install's key and
  *  address; the account's own only where the install has none. */
@@ -43,6 +50,8 @@ export function authMail(tenant: string, brand: Brand = "foldrun"): { key: strin
   if (platform.edition() === "hosted") return null;
   return accountMail(tenant);
 }
+
+const sharedParts = (m: SharedMail) => ({ subject: m.subject, text: m.text, ...m.layout });
 
 export async function sendInviteEmail(
   tenant: string,
@@ -62,15 +71,7 @@ export async function sendInviteEmail(
     face: mailFaceOf(b),
     to,
     category: "invites",
-    ...(b === "cloudagent" ? fa.inviteMail(name, tenant, url, detail) : {
-      subject: `${detail.from} invited you to ${tenant} on ${name}`,
-      text:
-        `${detail.from} invited you to join an organization on ${name}.\n\n` +
-        `Organization: ${tenant}\nRole: ${detail.role}\nAccess: ${detail.scope}\n\n` +
-        `Accept the invite:\n${url}\n\n` +
-        `It works once, for this address only, and expires ${detail.expires.toDateString()}.\n` +
-        `If you were not expecting this, ignore it — nothing happens until you accept.\n`,
-    }),
+    ...sharedParts(inviteMail({ ...detail, organization: tenant, url }, name, mailLang(b))),
   });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
@@ -84,8 +85,9 @@ export async function platformSend(
   to: string,
   subject: string,
   text: string,
-  /** Unused since FOL-536: core's sendMail lays every mail out from its text. */
-  _html?: undefined,
+  /** The heading, blocks and footer reason of a shared template (mail-shared.ts);
+   *  otherwise core's sendMail lays the mail out from its text. */
+  layout?: SharedMail["layout"],
   category: MailCategory = "security",
   /** The login the mail is about, when it is not the one it is sent to (a
    *  move to a new address is confirmed at the new one). */
@@ -108,7 +110,7 @@ export async function platformSend(
     if (person && (await accountsOf(person.id)).length > 1) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   }
   // The brand is known here: no second read of it that could drop a reset.
-  const res = await sendMail({ tenant, mail, face: mailFaceOf(b), to, subject, text, category, idempotency });
+  const res = await sendMail({ tenant, mail, face: mailFaceOf(b), to, subject, text, ...layout, category, idempotency });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
 }
@@ -126,11 +128,8 @@ export async function sendWelcomeEmail(tenant: string, to: string, usd: number) 
   const brand = await teamBrand(tenant);
   const name = BRAND_NAMES[brand];
   const amount = welcomeAmount(usd, brand);
-  const message = brand === "cloudagent" ? fa.welcomeMail(name, tenant, amount) : {
-    subject: `Welcome to ${name}`,
-    text: `Your organization "${tenant}" received a welcome gift of ${amount}. You can run your first flow without topping up. These credits are spent before top-ups and expire after 30 days. See Billing for the remaining amount and expiry date.`,
-  };
-  return platformSend(tenant, to, message.subject, message.text, undefined, "account", undefined, brand);
+  const m = welcomeMail({ organization: tenant, amount, url: page(brand, "/dashboard") }, name, mailLang(brand));
+  return platformSend(tenant, to, m.subject, m.text, m.layout, "account", undefined, brand);
 }
 
 /** The reset link. Says who asked and from where, because the person
@@ -349,6 +348,17 @@ export function sendSecurityNotice(tenant: string, to: string, said: Said | { en
         `If this was you, there is nothing to do.\n` +
         `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and API keys.\n`,
         undefined, "security", undefined, b);
+    })
+    .catch((err) => opsError("email.security_notice_failed", err));
+}
+
+/** An authenticator app or a passkey was added or removed: the family's
+ *  shared notice. Never awaited by a route, as sendSecurityNotice. */
+export function sendFactorNotice(tenant: string, to: string, change: FactorChange, brand?: Brand): void {
+  void brandOf(tenant, brand)
+    .then((b) => {
+      const m = factorMail(change, page(b, "/dashboard/profile"), BRAND_NAMES[b], mailLang(b));
+      return platformSend(tenant, to, m.subject, m.text, m.layout, "security", undefined, b);
     })
     .catch((err) => opsError("email.security_notice_failed", err));
 }

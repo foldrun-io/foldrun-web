@@ -7,7 +7,6 @@
 // so it can be copied; every other number is Persian.
 
 import { RESET_TTL_MS, VERIFY_TTL_MS, SIGNUP_LINK_TTL_MS, lifetimeText } from "./lifetimes.ts";
-import { CODE_MS } from "./code-lifetime.ts";
 
 export interface FaMail {
   subject: string;
@@ -16,26 +15,6 @@ export interface FaMail {
 
 const life = (ms: number) => lifetimeText(ms, "fa");
 const via = (ip: string | null) => (ip ? ` (از ${ip})` : "");
-
-export function signInCodeMail(code: string, name: string): FaMail {
-  return {
-    subject: `کد ورود شما به ${name}`,
-    text:
-      `کد ورود شما به ${name}: ${code}\n\n` +
-      `این کد تا ${life(CODE_MS)} و فقط یک بار، در همان مرورگری که درخواست کرده‌اید کار می‌کند.\n` +
-      `اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید؛ بدون آن مرورگر، کسی با این کد وارد نمی‌شود.\n`,
-  };
-}
-
-export function signUpCodeMail(code: string, name: string): FaMail {
-  return {
-    subject: `کد ثبت‌نام شما در ${name}`,
-    text:
-      `کد ثبت‌نام شما در ${name}: ${code}\n\n` +
-      `این کد تا ${life(CODE_MS)} و فقط یک بار، در همان مرورگری که درخواست کرده‌اید کار می‌کند.\n` +
-      `اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید؛ برای تکمیل ثبت‌نام به کد نیاز است.\n`,
-  };
-}
 
 export function resetMail(to: string, url: string, ip: string | null, name: string): FaMail {
   return {
@@ -74,13 +53,6 @@ export function accountCreatedMail(name: string, tenant: string, to: string, url
   };
 }
 
-export function welcomeMail(name: string, tenant: string, amount: string): FaMail {
-  return {
-    subject: `به ${name} خوش آمدید`,
-    text: `سازمان «${tenant}» هدیهٔ خوشامدگویی به ارزش ${amount} دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
-  };
-}
-
 export function verifyMail(to: string, url: string, name: string, trialCredits?: number): FaMail {
   const why = trialCredits
     ? `ایمیلتان را تأیید کنید تا نمایه‌تان فعال شود. ${faDigits(trialCredits)} اعتبار رایگان به سازمانتان اضافه می‌شود. نیازی به کارت نیست.`
@@ -102,36 +74,6 @@ export function signupLinkMail(to: string, url: string, name: string): FaMail {
       `پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است.\n` +
       `اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: نمایه و سازمان با تکمیل ثبت‌نام ساخته می‌شوند.\n`,
   };
-}
-
-/** platform scope.ts describeScope's words, in Persian (project names stay). */
-const faScope = (s: string) =>
-  s === "all projects" ? "همهٔ پروژه‌ها" : s === "no projects" ? "هیچ پروژه‌ای"
-    : s.replace(/ and (\d+) more$/, (_m, n: string) => ` و ${faDigits(n)} پروژهٔ دیگر`).replace(/ and /, " و ");
-
-/** An invite to an organization: who, which one, as what. */
-export function inviteMail(name: string, tenant: string, url: string, d: { from: string; role: string; scope: string; expires: Date }): FaMail {
-  const role = ({ admin: "مدیر", editor: "ویرایشگر", viewer: "بیننده" } as Record<string, string>)[d.role] ?? d.role;
-  const until = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "long", timeZone: "Asia/Tehran" }).format(d.expires);
-  return {
-    subject: `دعوت به سازمان «${tenant}» در ${name}`,
-    text:
-      `${d.from} شما را به سازمانی در ${name} دعوت کرده است.\n\n` +
-      `سازمان: ${tenant}\nنقش: ${role}\nدسترسی: ${faScope(d.scope)}\n\n` +
-      `پذیرفتن دعوت:\n${url}\n\n` +
-      `این دعوت فقط یک بار، فقط برای همین نشانی و تا ${until} کار می‌کند.\n` +
-      `اگر منتظر آن نبودید، نادیده بگیرید؛ تا نپذیرید چیزی عوض نمی‌شود.\n`,
-  };
-}
-
-/** To the one who invited: how the invite ended. `who` is null for a link given to anyone. */
-export function inviteResultMail(outcome: "accepted" | "declined" | "expired", who: string | null, tenant: string): FaMail {
-  const person = who ?? "کسی که پیوند را داشت";
-  return {
-    accepted: { subject: `دعوت پذیرفته شد: ${person}`, text: `${person} دعوت شما را پذیرفت و اکنون عضو سازمان «${tenant}» است.\n` },
-    declined: { subject: `دعوت رد شد: ${person}`, text: `${person} دعوت شما به سازمان «${tenant}» را نپذیرفت. چیزی تغییر نکرده است؛ اگر اشتباهی رخ داده، دوباره دعوتش کنید.\n` },
-    expired: { subject: `مهلت دعوت تمام شد: ${person}`, text: `دعوت شما برای ${person} به سازمان «${tenant}» پس از ۷ روز بدون استفاده پایان یافت. اگر هنوز باید عضو شود، دعوت تازه‌ای بسازید.\n` },
-  }[outcome];
 }
 
 export function emailChangedMail(oldAddress: string, newAddress: string, name: string): FaMail {

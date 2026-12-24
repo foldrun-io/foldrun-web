@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { lifetimeText, RESET_TTL_MS, VERIFY_TTL_MS, SIGNUP_LINK_TTL_MS } from "../server/lifetimes.ts";
 import { CODE_MS } from "../server/code-lifetime.ts";
 import * as fa from "../server/mail-fa.ts";
+import * as shared from "../server/mail-shared.ts";
 
 const ARABIC_LETTERS = /[؀-ۿ]/;
 const LINK = "https://dash.cloudagent.example/reset?token=abc";
@@ -25,8 +26,8 @@ test("lifetimeText says a lifetime in Persian digits and units, and English unch
 
 test("every Persian mail is Persian, names the brand it was given, and carries its code or link", () => {
   const mails = [
-    fa.signInCodeMail("123456", "CloudAgent"),
-    fa.signUpCodeMail("123456", "CloudAgent"),
+    shared.codeMail("signin", "123456", CODE_MS, "CloudAgent", "fa"),
+    shared.codeMail("signup", "123456", CODE_MS, "CloudAgent", "fa"),
     fa.resetMail("a@b.ir", LINK, "1.2.3.4", "CloudAgent"),
     fa.unverifiedCodeMail("a@b.ir", LINK, null, "CloudAgent"),
     fa.verifyMail("a@b.ir", LINK, "CloudAgent", 5),
@@ -52,7 +53,7 @@ test("every Persian mail is Persian, names the brand it was given, and carries i
 });
 
 test("the welcome mail uses the actual grant, Persian digits and the expiry", () => {
-  const mail = fa.welcomeMail("CloudAgent", "acme", fa.welcomeAmount(7.25, 725));
+  const mail = shared.welcomeMail({ organization: "acme", amount: fa.welcomeAmount(7.25, 725), url: "" }, "CloudAgent", "fa");
   assert.match(mail.subject, /CloudAgent/);
   assert.match(mail.text, /۷۲۵ اعتبار/);
   assert.match(mail.text, /۳۰ روز/);
@@ -70,8 +71,8 @@ test("the address is escaped in the html, and the trial credits are written in P
 test("the code mails and the link mails take CloudAgent's Persian text, foldrun's stay as they were", async () => {
   const { default: fs } = await import("node:fs");
   const read = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  assert.match(read("server/login-codes.ts"), /b === "cloudagent" \? signInCodeMail/);
-  assert.match(read("app/v1/auth/signup/code/route.ts"), /brand === "cloudagent" \? signUpCodeMail/);
+  assert.match(read("server/login-codes.ts"), /codeMail\("signin", code, CODE_MS, BRAND_NAMES\[b\], mailLang\(b\)\)/);
+  assert.match(read("app/v1/auth/signup/code/route.ts"), /codeMail\("signup", issued\.emailCode!, CODE_MS, BRAND_NAMES\[brand\], mailLang\(brand\)\)/);
   const email = read("server/email.ts");
   for (const f of ["resetMail", "unverifiedCodeMail", "verifyMail", "signupLinkMail", "emailChangedMail", "emailChangeConfirmMail", "emailTakenMail"]) assert.ok(email.includes(`fa.${f}(`), f);
 });
