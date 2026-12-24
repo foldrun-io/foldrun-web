@@ -74,7 +74,7 @@ test("history leaves out failures; a saved chat survives junk", () => {
       { role: "user", content: "again" },
     ],
   );
-  assert.deepEqual(readSavedChat("{not json"), { messages: [], files: [], issues: [], conversation: null });
+  assert.deepEqual(readSavedChat("{not json"), { messages: [], files: [], issues: [], conversation: null, setup: [], flow: null });
   assert.deepEqual(readSavedChat(JSON.stringify({ messages: [{ role: "x", content: 1 }, { role: "user", content: "ok" }], files: "no" })).messages, [{ role: "user", content: "ok" }]);
 });
 

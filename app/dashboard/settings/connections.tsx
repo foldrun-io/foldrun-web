@@ -5,7 +5,7 @@
 // secret under the hood; the type only decides which fields to ask for and
 // how the value is used at run time.
 
-import { connectionSubmitBlocked, finishOAuthAppRegistration, newConnectionProjectChoices } from "./connection-submit";
+import { apiIsOnlyALink, connectionSubmitBlocked, finishOAuthAppRegistration, newConnectionProjectChoices } from "./connection-submit";
 import { $el, $rich, $t, localized } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -26,10 +26,10 @@ import { cn } from "@foldrun/ui/react/cn";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Checkbox, RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
 
-type Kind = "key" | "api" | "ssh" | "oauth" | "mcp" | "oauth_m2m" | "service_account" | "file" | "client_cert" | "identity" | "token_exchange";
+type Kind = "text" | "key" | "api" | "ssh" | "oauth" | "mcp" | "oauth_m2m" | "service_account" | "file" | "client_cert" | "identity" | "token_exchange";
 
 const KIND_LABEL: Record<string, string> = localized(() => ({
-  key: $t("settings.connections.apiKey"),
+  key: $t("settings.connections.plainValue"),
   api: $t("settings.connections.apiHeaders"),
   ssh: "SSH",
   "client-cert": $t("settings.connections.clientCertificate"),
@@ -352,9 +352,15 @@ export function Connections({
   const newSecretProjects = newConnectionProjectChoices(limitTo, connectionFlow);
   const [registeredApps, setRegisteredApps] = useState<SavedClientRow[]>([]);
   const availableApps = [...clients, ...registeredApps.filter((app) => !clients.some((client) => client.name === app.name))];
-  const [name, setName] = useState("");
+  // A flow's page links here with the name of a secret it still needs.
+  const wantedName = useBrowserValue(() => {
+    const asked = new URLSearchParams(window.location.search).get("secret") ?? "";
+    return /^[A-Z][A-Z0-9_]{1,63}$/.test(asked) ? asked : "";
+  }, "");
+  const [typedName, setName] = useState<string>();
+  const name = typedName ?? wantedName;
   const [chosenKind, setKind] = useState<Kind>();
-  const kind = chosenKind ?? (mcpDefault ? "mcp" : connectionFlow && (canSaveApp || clients.length) ? "oauth" : connectionFlow ? "oauth_m2m" : "key");
+  const kind = chosenKind ?? (mcpDefault ? "mcp" : connectionFlow && (canSaveApp || clients.length) ? "oauth" : connectionFlow ? "oauth_m2m" : "text");
   const vocab = useVocabulary(kind === "token_exchange" ? workspace : undefined, tenant);
   const [f, setF] = useState<Record<string, string>>({});
   const mcpUrl = f.mcp_url ?? (mcpDefault && chosenKind === undefined ? initialMcp : "");
@@ -510,12 +516,14 @@ export function Connections({
     }
   }
 
+  const apiNeedsHeader = $t("settings.connections.apiNeedsAHeader");
   async function submit() {
     if (busy || discovering) return;
     setError(null); setBusy(true);
     try {
       requireUnusedDraftSecret();
-      if (kind === "key") await put({ value: f.value ?? "", ...(f.sites?.trim() ? { sites: parseSites(f.sites) } : {}) });
+      if (kind === "text") await put({ value: f.value ?? "" });
+      else if (kind === "key") await put({ value: f.value ?? "", ...(f.sites?.trim() ? { sites: parseSites(f.sites) } : {}) });
       else if (kind === "file") await put({ file: f.file ?? "" });
       else if (kind === "ssh") {
         await put({ ssh: {
@@ -531,6 +539,8 @@ export function Connections({
         );
         // Basic from a username and password: the platform builds the header.
         const basic = f.basic_user ? { basic: { username: f.basic_user, password: f.basic_password ?? "" } } : {};
+        // An address alone is a link, not an API: the error offers to keep it as one.
+        if (apiIsOnlyALink(f)) throw new Error(apiNeedsHeader);
         await put({ api: { ...(f.base_url ? { base_url: f.base_url } : {}), headers, ...basic } });
       }
       else if (kind === "identity") {
@@ -759,6 +769,7 @@ export function Connections({
   }
 
   const cred = "font-mono";
+  const keepAsLink = () => { setError(null); setKind("text"); setF({ value: (f.base_url ?? "").trim() }); };
   const oauthBrowser = kind === "oauth" || kind === "mcp";
 
   return (
@@ -791,6 +802,7 @@ export function Connections({
                 className="w-full"
               >
                 {(!connectionFlow || connectionFlow === "dashboard") && <>
+                <option value="text">{$t("settings.connections.textOrLink")}</option>
                 <option value="key">{$t("settings.connections.apiKeyToken")}</option>
                 <option value="api">{$t("settings.connections.apiBaseUrlHeaders")}</option>
                 <option value="ssh">{$t("settings.connections.ssh")}</option>
@@ -836,6 +848,15 @@ export function Connections({
                 </div>
               )}
             </div>
+          )}
+
+          {kind === "text" && (
+            <>
+              <Field label={$t("settings.connections.textOrLinkValue")}>
+                <Input value={f.value ?? ""} onChange={set("value")} autoComplete="off" className={cred} />
+              </Field>
+              <p className="text-xs text-fg-muted">{$t("settings.connections.textOrLinkHelp")}</p>
+            </>
           )}
 
           {kind === "key" && (
@@ -901,6 +922,7 @@ export function Connections({
               <p className="text-xs text-fg-muted">
                 {$t("settings.connections.theAgentGetsACurlWith")}{" "}<code className="font-mono">{`"$${name || "NAME"}" /v1/charges`}</code>{" "}{$t("settings.connections.theSecretNeverAppearsInThe")}
               </p>
+              <p className="text-xs text-fg-muted">{$t("settings.connections.apiIsNotALink")}</p>
             </>
           )}
 
@@ -1131,6 +1153,9 @@ export function Connections({
           )}
         </form>
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+        {error === apiNeedsHeader && kind === "api" && (
+          <Button variant="secondary" size="sm" className="mt-2" onClick={keepAsLink}>{$t("settings.connections.keepItAsALink")}</Button>
+        )}
         {notice && <p className="mt-3 text-sm text-fg-muted">{notice}</p>}
         {device && (
           <div className="mt-4 rounded-md border border-line bg-sunken p-4 text-sm">
