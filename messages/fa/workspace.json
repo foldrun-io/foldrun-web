@@ -1100,7 +1100,8 @@
     "searchFlows": "جست‌وجوی فلوها…",
     "step": "{when} · {steps} {v2, plural, one {ایجنت} other {ایجنت}}",
     "webhook": "وب‌هوک",
-    "workspaceSettings": "تنظیمات {@workspace.One}"
+    "workspaceSettings": "تنظیمات {@workspace.One}",
+    "ranAgo": "اجرا: {fmtAgo}"
   },
   "runs-page": {
     "allWorkspace": "همه {@workspace.other}",

@@ -12,7 +12,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // `?create=flows` opens the New flow dialog.
 
 import { withLearnMore } from "@/components/learn-more";
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -29,8 +29,7 @@ import { freshenProject } from "@/server/fresh";
 import { viewerScope } from "@/server/users";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { computeHeld } from "@/platform/limits";
-import { flowStanding } from "@/platform/flow-proof";
-import { flowSecretsReader } from "@/lib/runner";
+import { flowHolds } from "@/server/flow-holds";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
@@ -43,7 +42,7 @@ import { ComputeCard } from "@/components/defaults-cards";
 import { LocalTime } from "@/components/local-time";
 import { Cells, outcomeRing } from "@/components/mission-control";
 import { flowStrips, fmtSpan } from "@/components/mission-model";
-import { flowRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
+import { flowRows, fmtIn, notSet, onHold, type NextFire } from "@/components/workspace-overview-model";
 import { canvasSteps, liteRun, removedSettingWarnings, type AgentTeam } from "@/components/flow-canvas-model";
 import { askingStepHooks } from "@/lib/runner";
 import { anchorId } from "@/components/collapse-model";
@@ -110,7 +109,8 @@ export default async function FlowsPage({
   };
   const lite = allRuns.map((r) => runLite({ ...r, workspace }));
   const strips = flowStrips(flows.map((f) => f.name), lite, now);
-  const rows = new Map(flowRows(flows, allRuns, now, nextFireAt).map((r) => [r.name, r]));
+  const holds = await flowHolds(tenant, workspace, flows);
+  const rows = new Map(flowRows(flows, allRuns, now, nextFireAt, undefined, holds).map((r) => [r.name, r]));
 
   const minutesOf = (r: RunRecord) => (r.finishedAt ? (new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) / 60000 : null);
   /**
@@ -225,7 +225,7 @@ export default async function FlowsPage({
         /* the canvas starts from the parsed steps alone */
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
-      const missingSecrets = flowSecretsReader(tenant, workspace)(f)?.missing ?? [];
+      const missingSecrets = holds.get(f.name)?.missing ?? [];
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
 
       return (
@@ -247,7 +247,7 @@ export default async function FlowsPage({
             description={triggerLine(f)}
             meta={
               <>
-                <Fact label={$t("workspace.flows-page.agents")}>{f.steps.length}</Fact>
+                <Fact label={$t("workspace.flows-page.agents")}>{digits(f.steps.length)}</Fact>
                 {row?.nextFireAt && <Fact label={$t("workspace.flows-page.nextRun")}>{fmtIn(Date.parse(row.nextFireAt) - now)}</Fact>}
                 {preview && (
                   <Tooltip label={costTitle(preview)}>
@@ -293,7 +293,7 @@ export default async function FlowsPage({
                 ))}
               </p>
               {!["manual", "once"].includes(f.trigger ?? "manual") && (
-                <p className="text-fg-muted">{(await flowStanding(tenant, workspace, f.name)).proven ? $t("workspace.flows-page.secretsNotSetProven") : $t("workspace.flows-page.secretsNotSetHeld")}</p>
+                <p className="text-fg-muted">{!holds.get(f.name)?.held ? $t("workspace.flows-page.secretsNotSetProven") : $t("workspace.flows-page.secretsNotSetHeld")}</p>
               )}
             </Callout>
           )}
@@ -399,7 +399,7 @@ export default async function FlowsPage({
                   </ul>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-sm text-fg-muted">
-                  <span>{own.length > 25 ? $t("workspace.flows-page.theNewest25Of", { length: String(own.length) }) : $t("workspace.flows-page.nRuns", { n: own.length })}</span>
+                  <span>{own.length > 25 ? $t("workspace.flows-page.theNewest25Of", { length: own.length }) : $t("workspace.flows-page.nRuns", { n: own.length })}</span>
                   <Link href={`/dashboard/${workspace}/runs?flow=${encodeURIComponent(f.name)}${tenantParam}`} className={buttonVariants({ variant: "secondary" })}>
                     {$t("workspace.flows-page.allRunsOf", { name: f.name })}
                   </Link>
@@ -470,6 +470,7 @@ export default async function FlowsPage({
     const warns = warnings.length - errors;
     const preview = previewFor(f.name);
     const problems = errors ? $t("workspace.flows-page.nErrors", { n: errors }) : warns ? $t("workspace.flows-page.nWarnings", { n: warns }) : null;
+    const lacks = notSet(row?.missing ?? []);
     const lastLine = last ? (
       <>
         <StatusDot outcome={last.outcome} label="" />
@@ -494,12 +495,13 @@ export default async function FlowsPage({
         <>
           {line} · {$t("workspace.flows-page.nAgents", { n: f.steps.length })}
           {problems && <span className={errors ? "text-danger" : "text-warning"}> · {problems}</span>}
+          {lacks && <span className="text-warning"> · {lacks}</span>}
         </>
       ),
       cells: {
         status: last ? <Status outcome={last.outcome} /> : <span className="text-fg-muted">{$t("workspace.flows-page.neverRan2")}</span>,
         runs: beat && beat.cells.length ? <Cells beat={beat} n={12} tenant={tenant} /> : undefined,
-        next: row?.nextFireAt ? fmtIn(Date.parse(row.nextFireAt) - now) : undefined,
+        next: row?.nextFireAt ? fmtIn(Date.parse(row.nextFireAt) - now) : row?.held ? <span className="text-warning">{onHold()}</span> : undefined,
         cost: preview ? <Tooltip label={costTitle(preview)}><span>{preview.cost}</span></Tooltip> : undefined,
       },
       action: <RunButton endpoint={`/v1/projects/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.run")} />,
@@ -510,10 +512,11 @@ export default async function FlowsPage({
           name={f.name}
           sub={line}
           status={row && row.live > 0 ? "busy" : outcomeRing(last?.outcome)}
-          statusLabel={row && row.live > 0 ? `${row.live} running` : last ? OUTCOME[last.outcome].hint : $t("workspace.flows-page.neverRan")}
+          statusLabel={row && row.live > 0 ? $t("components.outcome-model.nRunning", { n: row.live }) : last ? OUTCOME[last.outcome].hint : $t("workspace.flows-page.neverRan")}
           lines={[
             lastLine,
-            ...(row?.nextFireAt ? [<><Clock3 /><span className="truncate">{$t("workspace.flows-page.next", { fmtIn: fmtIn(Date.parse(row.nextFireAt) - now) })}</span></>] : []),
+            ...(row?.nextFireAt ? [<><Clock3 /><span className="truncate">{$t("workspace.flows-page.next", { fmtIn: fmtIn(Date.parse(row.nextFireAt) - now) })}</span></>] : row?.held ? [<><Clock3 /><span className="truncate text-warning">{onHold()}</span></>] : []),
+            ...(lacks ? [<><AlertTriangle /><span className="truncate text-warning">{lacks}</span></>] : []),
             <><Layers /><span className="truncate">{$t("workspace.flows-page.nAgents", { n: f.steps.length })}{preview ? $t("workspace.flows-page.usually", { cost: String(preview.cost) }) : ""}</span></>,
             ...(problems ? [<><AlertTriangle /><span className={errors ? "truncate text-danger" : "truncate text-warning"}>{problems}</span></>] : []),
           ]}
@@ -542,7 +545,7 @@ export default async function FlowsPage({
           noMatch={listNoMatch()}
         id="flows"
         search={$t("workspace.flows-page.searchFlows")}
-        nameHeader="Flow"
+        nameHeader={$t("workspace.triggers-page.flow")}
         columns={[
           { key: "status", header: $t("workspace.flows-page.lastRun"), hide: "sm" },
           { key: "runs", header: $t("workspace.flows-page.recentRuns"), hide: "lg" },

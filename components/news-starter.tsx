@@ -46,6 +46,7 @@ const clock = (time: string) =>
 export function NewsStarter({
   tenant,
   into,
+  project: named,
   create,
   busy = false,
   onCancel,
@@ -54,6 +55,8 @@ export function NewsStarter({
   tenant: string;
   /** The project it is added to; null: one is created first. */
   into: string | null;
+  /** The name already typed for that new project. */
+  project?: string;
   create: (tenant: string, name: string) => Promise<{ status?: number; text: string } | null>;
   busy?: boolean;
   onCancel: () => void;
@@ -68,7 +71,7 @@ export function NewsStarter({
   const viewerZone = useResolvedTimeZone();
   const detected = useDetectedTimeZone();
   const [draft] = useState(() => readDraft(tenant));
-  const [project, setProject] = useState(draft.project);
+  const [project, setProject] = useState(named ?? draft.project);
   const [sites, setSites] = useState(draft.sites);
   const [keywords, setKeywords] = useState(draft.keywords);
   const [times, setTimes] = useState(draft.times);

@@ -128,15 +128,21 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   const busy = useRef(false);
   const [pending, setPending] = useState<{ ws: string; seed: Seed | null } | null>(null);
   const [starter, setStarter] = useState<StarterIn | null>(null);
+  // The name typed in the New project dialog, for as long as its form is open.
+  const [starterProject, setStarterProject] = useState<string | undefined>(undefined);
+  const chooseStarter = useCallback((form: StarterIn | null, project?: string) => {
+    setStarter(form);
+    setStarterProject(project);
+  }, []);
 
   useEffect(() => {
     // An open panel takes the prompt itself (AssistantPanel's own listener),
     // unless the event names another workspace: then the panel for that one
     // mounts, and the prompt goes to it as its seed.
     const onOpen = (e: Event) => {
-      const { prompt, workspace: ws, starter: form, send = false } = (e as CustomEvent<AssistantAsk>).detail ?? {};
+      const { prompt, workspace: ws, starter: form, project, send = false } = (e as CustomEvent<AssistantAsk>).detail ?? {};
       const next = prompt ? { text: prompt, send } : null;
-      setStarter(form ?? null);
+      chooseStarter(form ?? null, project);
       const moving = Boolean(ws && ws !== current.current);
       if (isOpen.current && moving && busy.current) {
         setPending({ ws: ws!, seed: next });
@@ -152,7 +158,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     };
     window.addEventListener(ASSISTANT_EVENT, onOpen);
     return () => window.removeEventListener(ASSISTANT_EVENT, onOpen);
-  }, []);
+  }, [chooseStarter]);
 
   /** The panel's reply finished: make the move it was holding back. */
   const onBusy = (b: boolean) => {
@@ -202,7 +208,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   const router = useRouter();
   /** A workspace the panel just created: list it, work in it, go there. */
   const created = (ws: string) => {
-    setStarter(null);
+    chooseStarter(null);
     setWorkspaces((list) => [...new Set([...(list ?? []), ws])].sort());
     pick(ws);
     router.push(`/dashboard/${encodeURIComponent(ws)}`);
@@ -249,13 +255,14 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             seed={seed}
             onSeedUsed={() => setSeed(null)}
             starter={starter}
-            onStarter={setStarter}
+            starterProject={starterProject}
+            onStarter={chooseStarter}
             onBusy={onBusy}
             queued={pending ? $t("components.assistant.doctorInOpensWhenThisReply", { ws: String(pending.ws) }) : null}
             onClose={() => {
               // Closing drops a held move: it was asked of this panel.
               setPending(null);
-              setStarter(null);
+              chooseStarter(null);
               setOpen(false);
             }}
           />
@@ -270,7 +277,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             {workspaces && !listError ? (
               <div className="space-y-4 overflow-y-auto px-4 py-3 text-sm text-fg-secondary">
                 {starter ? (
-                  <NewsStarter tenant={tenant} into={null} create={createWorkspace} onCancel={() => setStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
+                  <NewsStarter key={starterProject} tenant={tenant} into={null} project={starterProject} create={createWorkspace} onCancel={() => chooseStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
                 ) : seed?.send ? (
                   <FirstProject key={seed.text} tenant={tenant} text={seed.text} onCreated={created} />
                 ) : (
@@ -279,7 +286,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
                       <p>{$t("components.assistant.theAssistantWorksInsideAWorkspace")}</p>
                       <CreateWorkspace tenant={tenant} onCreated={created} />
                     </div>
-                    <StarterOffer onOpen={() => setStarter("new")} />
+                    <StarterOffer onOpen={() => chooseStarter("new")} />
                   </>
                 )}
               </div>
@@ -359,6 +366,7 @@ function AssistantPanel({
   seed,
   onSeedUsed,
   starter,
+  starterProject,
   onStarter,
   onBusy,
   queued,
@@ -373,6 +381,7 @@ function AssistantPanel({
   onSeedUsed: () => void;
   /** The News to Telegram form is up, for this project or a new one. */
   starter: StarterIn | null;
+  starterProject: string | undefined;
   onStarter: (starter: StarterIn | null) => void;
   /** Told when a reply starts and ends, so a move to another workspace
    *  can wait for it. */
@@ -761,7 +770,7 @@ function AssistantPanel({
 
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {starter && !showHistory && (
-          <NewsStarter key={starter} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
+          <NewsStarter key={`${starter}/${starterProject ?? ""}`} project={starterProject} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
         )}
         {showHistory && <History headers={headers} current={conversation} onOpen={(id) => void openStored(id)} />}
         {chat && !messages.length && !busy && <Welcome onPick={(t) => setInput(t)} onStarter={() => onStarter("here")} />}

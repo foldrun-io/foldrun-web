@@ -103,11 +103,11 @@ export function attention(runs: RunLite[], now: number): AttentionItem[] {
         workspace: r.workspace, what: r.what, run: r, count: 1, kind: "waiting",
         reason: r.question
           ? `${r.active?.agent ?? "the agent"} asks: ${r.question}`
-          : r.active ? $t("components.mission-model.stepIsWaitingForYourApproval", { index: String(r.active.index), agent: String(r.active.agent) }) : $t("components.mission-model.waitingForYourApproval"),
+          : r.active ? $t("components.mission-model.stepIsWaitingForYourApproval", { index: r.active.index, agent: String(r.active.agent) }) : $t("components.mission-model.waitingForYourApproval"),
         ageMs,
       });
     } else if (r.outcome === "running" && now - Date.parse(r.startedAt) > STUCK_MS) {
-      out.push({ workspace: r.workspace, what: r.what, run: r, count: 1, kind: "stuck", reason: $t("components.mission-model.runningForMin", { v0: String(Math.round((now - Date.parse(r.startedAt)) / 60_000)), v1: String(r.active ? $t("components.mission-model.onStep", { index: String(r.active.index), agent: String(r.active.agent) }) : "") }), ageMs: now - Date.parse(r.startedAt) });
+      out.push({ workspace: r.workspace, what: r.what, run: r, count: 1, kind: "stuck", reason: $t("components.mission-model.runningForMin", { v0: Math.round((now - Date.parse(r.startedAt)) / 60_000), v1: String(r.active ? $t("components.mission-model.onStep", { index: r.active.index, agent: String(r.active.agent) }) : "") }), ageMs: now - Date.parse(r.startedAt) });
     } else if (needsAttention(r.outcome) && now - Date.parse(r.startedAt) <= DAY_MS) {
       const cause = r.outcome === "failed" ? platformCause(r.failure?.reason) : null;
       if (cause) {
@@ -193,12 +193,12 @@ export function spendWithin(runs: RunLite[], now: number, ms: number): number {
  *  stamped ahead of this clock) is "0s", never "-14351s". */
 export function fmtSpan(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
+  if (s < 60) return $t("components.mission-model.spanS", { s });
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
+  if (m < 60) return $t("components.mission-model.spanM", { m });
   const h = Math.floor(m / 60);
-  if (h < 48) return `${h}h${m % 60 ? ` ${m % 60}m` : ""}`;
-  return `${Math.floor(h / 24)}d`;
+  if (h < 48) return m % 60 ? $t("components.mission-model.spanHM", { h, m: m % 60 }) : $t("components.mission-model.spanH", { h });
+  return $t("components.mission-model.spanD", { d: Math.floor(h / 24) });
 }
 
 /** The issues still asking for someone, as attention items: the newest run
