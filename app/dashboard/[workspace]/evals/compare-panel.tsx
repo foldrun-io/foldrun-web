@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { Input, labelClass } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { Chip } from "@foldrun/ui/react/page";
@@ -297,8 +298,8 @@ export function ComparisonTable({ workspace, tenant, result }: { workspace: stri
                 <Chip tone={c.rate !== null && c.rate === best ? "good" : "default"}>{pct(c.rate)}</Chip>{" "}
                 <span className="text-fg-muted">{c.passed}/{c.trials - c.notRun}{c.notRun ? $t("workspace.evals-compare-panel.notRun", { notRun: String(c.notRun) }) : ""}</span>
               </td>
-              <td className="py-1.5 pe-3 tabular-nums">{usd(c.costUsd)}</td>
-              <td className="py-1.5 pe-3 tabular-nums">{usd(c.avgCostUsd)}</td>
+              <td className="py-1.5 pe-3 tabular-nums">{usd(c.costUsd)}<EstimatedCost when={c.costEstimated} /></td>
+              <td className="py-1.5 pe-3 tabular-nums">{usd(c.avgCostUsd)}<EstimatedCost when={c.costEstimated && c.avgCostUsd !== null} /></td>
               <td className="py-1.5 pe-3 tabular-nums">{c.avgSecs === null ? "—" : `${c.avgSecs}s`}</td>
               {result.cases.map((row) => (
                 <td key={row.case} className={`py-1.5 pe-3 tabular-nums ${row.passed[i] < row.trials[i] ? "text-danger" : "text-fg-secondary"}`}>

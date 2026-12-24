@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/projects, and /v1/projects/{workspace}/<agents|assets|assistant|check|deploy|evals|export|import|… up to 'l'>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { DocumentMetadata, type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep, SkillImportProps, SkillImportQuery, RunCaps, LaunchCapsHeld } from "./kit.ts";
+import { DocumentMetadata, type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep, SkillImportProps, SkillImportQuery, CostEstimated, RunCaps, LaunchCapsHeld } from "./kit.ts";
 
 const num: Schema = { type: "number" };
 
@@ -51,13 +51,13 @@ const EvalInfo = obj({
 const CaseResult = obj({
   name: str(), task: str(), runId: nullable(str()), passed: bool,
   error: nullable(str("the agent itself failed before any check ran")),
-  assertions: arr(obj({ assertion: Assertion, passed: bool, detail: str(), costUsd: num })),
-  costUsd: num, judgeCostUsd: num, secs: nullable(num),
+  assertions: arr(obj({ assertion: Assertion, passed: bool, detail: str(), costUsd: num, costEstimated: CostEstimated })),
+  costUsd: num, costEstimated: CostEstimated, judgeCostUsd: num, secs: nullable(num),
 });
 
 /** One eval run's result (core evals.ts EvalResult). */
 const EvalResultProps: Record<string, Schema> = {
-  eval: str(), startedAt: str(), finishedAt: str(), passed: int, failed: int, costUsd: num,
+  eval: str(), startedAt: str(), finishedAt: str(), passed: int, failed: int, costUsd: num, costEstimated: CostEstimated,
   cases: arr(CaseResult),
   error: str("why the eval could not run at all; set only when cases is empty for that reason"),
 };
@@ -75,7 +75,7 @@ const EvalComparison = obj({
   configs: arr(obj({
     model: str(), effort: nullable(str()), agent: nullable(str()), label: str(),
     trials: int, passed: int, notRun: int, rate: nullable(num),
-    costUsd: num, judgeCostUsd: num, avgCostUsd: nullable(num), avgSecs: nullable(num), runIds: arr(str()),
+    costUsd: num, costEstimated: CostEstimated, judgeCostUsd: num, avgCostUsd: nullable(num), avgSecs: nullable(num), runIds: arr(str()),
   })),
   cases: arr(obj({ case: str(), passed: arr(int, "per setting, in order"), trials: arr(int) })),
 });
@@ -97,7 +97,7 @@ const Grade = obj({
   eval: str(), runId: str(), flow: str("the run's flow; adhoc:<agent> for a direct agent run"), at: str(),
   status: str("pass | fail | error"),
   checks: arr(obj({ name: str(), passed: bool, error: str("the check could not be decided"), assertions: arr(GradeAssertion) })),
-  costUsd: { ...num, description: "what the judges cost" }, model: str("the judge's model"),
+  costUsd: { ...num, description: "what the judges cost" }, costEstimated: CostEstimated, model: str("the judge's model"),
   evalRevision: str(), runRevision: nullable(str()), runFinishedAt: nullable(str()),
   by: str("sample, or who asked"),
 });
@@ -116,7 +116,7 @@ const ImportPlanProps: Record<string, Schema> = {
 const EvalHistoryEntry = obj({
   eval: str(), at: str(),
   commit: nullable(str("a git sha, or a revision id (r-…); null when no change is on record")),
-  passed: int, failed: int, costUsd: num,
+  passed: int, failed: int, costUsd: num, costEstimated: CostEstimated,
 });
 
 export const SHAPES: Record<string, Shape> = {
@@ -268,7 +268,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       eval: str(), flow: nullable(str()), agent: nullable(str()), sample: int, improve: nullable(int), days: int,
       summary: obj({
-        graded: int, passed: int, failed: int, errors: int, rate: nullable({ ...num, description: "passed / (passed + failed)" }), costUsd: num,
+        graded: int, passed: int, failed: int, errors: int, rate: nullable({ ...num, description: "passed / (passed + failed)" }), costUsd: num, costEstimated: CostEstimated,
         byDay: arr(obj({ day: str(), graded: int, passed: int, failed: int })),
       }),
       grades: arr(Grade, "newest first"),

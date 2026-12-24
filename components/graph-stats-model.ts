@@ -29,6 +29,8 @@ export interface NodeStats {
    *  its own steps' — carried steps were paid for by an earlier run and
    *  belong to it. */
   cost: number;
+  /** Some of `cost` is an estimate (StepRecord.costEstimated). */
+  costEstimated?: boolean;
 }
 
 export const STATS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -57,7 +59,7 @@ export function nodeStats(
     const at = Date.parse(run.startedAt);
     if (Number.isNaN(at)) continue;
     const inWindow = at >= cutoff;
-    const touch = (id: string, status: string, cost: number) => {
+    const touch = (id: string, status: string, steps: StepRecord[]) => {
       const cur = out[id] ?? (out[id] = { last: status, lastAt: run.startedAt, at, runs: 0, cost: 0 });
       if (at >= cur.at) {
         cur.last = status;
@@ -66,7 +68,8 @@ export function nodeStats(
       }
       if (inWindow) {
         cur.runs += 1;
-        cur.cost += cost;
+        cur.cost += steps.reduce((s, st) => s + (st.costUsd ?? 0), 0);
+        if (steps.some((st) => st.costEstimated)) cur.costEstimated = true;
       }
     };
 
@@ -74,7 +77,7 @@ export function nodeStats(
       touch(
         $t("components.graph-stats-model.flow", { workspace: String(run.workspace), flow: String(run.flow) }),
         runStatus(run),
-        run.steps.reduce((s, st) => s + (st.costUsd ?? 0), 0),
+        run.steps,
       );
     }
 
@@ -87,12 +90,12 @@ export function nodeStats(
       touch(
         $t("components.graph-stats-model.agent", { workspace: String(run.workspace), agent: String(agent) }),
         agentStatus(steps),
-        steps.reduce((s, st) => s + (st.costUsd ?? 0), 0),
+        steps,
       );
     }
   }
   const stats: Record<string, NodeStats> = {};
-  for (const [id, s] of Object.entries(out)) stats[id] = { last: s.last, lastAt: s.lastAt, runs: s.runs, cost: s.cost };
+  for (const [id, s] of Object.entries(out)) stats[id] = { last: s.last, lastAt: s.lastAt, runs: s.runs, cost: s.cost, ...(s.costEstimated ? { costEstimated: true } : {}) };
   return stats;
 }
 
