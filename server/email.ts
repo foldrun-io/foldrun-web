@@ -87,7 +87,7 @@ export async function platformSend(
   text: string,
   /** The heading, blocks and footer reason of a shared template (mail-shared.ts);
    *  otherwise core's sendMail lays the mail out from its text. */
-  layout?: SharedMail["layout"],
+  layout?: SharedMail["layout"] | { plainLinks: true },
   category: MailCategory = "security",
   /** The login the mail is about, when it is not the one it is sent to (a
    *  move to a new address is confirmed at the new one). */
@@ -300,7 +300,7 @@ export function sendCloseRequestNotice(platformTenant: string, to: string, accou
     `${by}, the owner of "${account}", asked for the organization to be closed.\n\n` +
     `Reason given: ${reason || "(none)"}\n\n` +
     `The organization is suspended now: no new runs, and people can still sign in to read and export their data. ` +
-    `Nothing has been deleted. Settle the last invoice and any refund, then decide when the data goes.\n`, undefined, "account");
+    `Nothing has been deleted. Settle the last invoice and any refund, then decide when the data goes.\n`, { plainLinks: true }, "account");
 }
 
 /** To the platform's operator: a customer asked for a restore from a backup — the
@@ -322,7 +322,7 @@ export function sendRestoreRequestNotice(
     `Asked at:  ${r.at}\n` +
     `Request:   ${r.id}\n\n` +
     `Note: ${r.note || "(none)"}\n\n` +
-    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, undefined, "account", undefined, undefined, { key: "restore-" + r.id, createdAt: Date.parse(r.at) });
+    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, { plainLinks: true }, "account", undefined, undefined, { key: "restore-" + r.id, createdAt: Date.parse(r.at) });
 }
 
 /**

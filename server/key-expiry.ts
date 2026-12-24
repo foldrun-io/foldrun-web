@@ -8,7 +8,7 @@
 // two replicas do not both mail; the per-key `expiryWarnedAt` mark is what
 // makes it once even if they did.
 
-import { faWhen } from "@/lib/mail-layout";
+import { faWhen, oneLine } from "@/lib/mail-layout";
 import { teamBrand, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
@@ -31,6 +31,7 @@ const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
 };
 
 export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant"> & Partial<Pick<ApiKeyRecord, "a2a">>, origin = installOrigin(), brand: Brand = "foldrun") {
+  const label = oneLine(k.label);   // typed by a person: never a line of its own
   const day = new Date(k.expiresAt!).toUTCString().slice(0, 16);
   // A service account's key (In/Out S2) is rotated on its project's Service accounts, not the team's list.
   const project = k.a2a?.serviceAccount ? k.a2a.workspace : null;
@@ -40,9 +41,9 @@ export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expires
   if (brand === "cloudagent") {
     const until = faWhen(k.expiresAt!, false);
     return {
-      subject: `کلید API با نام «${k.label}» در ${BRAND_NAMES[brand]} رو به انقضاست`,
+      subject: `کلید API با نام «${label}» در ${BRAND_NAMES[brand]} رو به انقضاست`,
       text:
-        `کلید API با نام «${k.label}» در سازمان «${k.tenant}» تا ${until} کار می‌کند. این کلید با این نویسه‌ها شروع می‌شود:\n\n  ${k.prefix}…\n\n` +
+        `کلید API با نام «${label}» در سازمان «${k.tenant}» تا ${until} کار می‌کند. این کلید با این نویسه‌ها شروع می‌شود:\n\n  ${k.prefix}…\n\n` +
         `پس از آن، هر چیزی که از این کلید استفاده می‌کند رد می‌شود. کلید را تعویض کنید تا کلید تازه‌ای با همان نقش و همان پروژه‌ها بگیرید؛ کلید قبلی می‌تواند تا یک روز دیگر کار کند تا آن را جایگزین کنید.\n\n` +
         (origin ? `باز کردن کلیدهای API:\n${where}\n\n` : "") +
         `در ترمینال:\n\n  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
@@ -50,9 +51,9 @@ export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expires
     };
   }
   return {
-    subject: `Your ${BRAND_NAMES[brand]} API key "${k.label}" expires ${day}`,
+    subject: `Your ${BRAND_NAMES[brand]} API key "${label}" expires ${day}`,
     text:
-      `The API key "${k.label}" (${k.prefix}…) on the organization "${k.tenant}" stops working on ${day}.\n\n` +
+      `The API key "${label}" (${k.prefix}…) on the organization "${k.tenant}" stops working on ${day}.\n\n` +
       `Anything that uses it — a CI job, a script, a laptop — will be refused from then on. ` +
       `Rotate it to get a new key with the same role and projects, and keep the old one working for an hour or a day while you swap it in${origin ? "" : `, in ${where}`}.\n\n` +
       (origin ? `Open API keys:\n${where}\n\n` : "") +

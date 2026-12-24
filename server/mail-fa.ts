@@ -6,6 +6,7 @@
 // foldrun's mail is exactly what it was. The code is written in ASCII digits
 // so it can be copied; every other number is Persian.
 
+import { faWhen } from "@/lib/mail-layout";
 import { RESET_TTL_MS, VERIFY_TTL_MS, SIGNUP_LINK_TTL_MS, lifetimeText } from "./lifetimes.ts";
 
 export interface FaMail {
@@ -88,7 +89,7 @@ export function emailChangedMail(oldAddress: string, newAddress: string, name: s
 
 /** To the old address: support moved the login, at someone's request. */
 export function loginMovedMail(name: string, tenant: string, from: string, to: string): FaMail {
-  const at = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date());
+  const at = faWhen(new Date());
   return {
     subject: `پشتیبانی ${name} نشانی ورود شما را تغییر داد`,
     text:
