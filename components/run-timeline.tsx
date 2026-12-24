@@ -27,6 +27,7 @@ import {
 import { toolLabel, HUE_BAR, type ToolLabel } from "@/components/tool-title";
 import { splitTool } from "@/components/trace-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { usdDp } from "@/components/money";
 
 /** A tool span's label (its name is the recorded line: "web(action=fetch, …)"; a recorded display wins). */
@@ -157,6 +158,7 @@ export function RunTimeline({
 
   // The readout under the chart: what is hovered, or the run as a whole.
   let readout: string;
+  let estimated = false; // the cost in it
   if (hover) {
     const step = run.steps[hover.step];
     const span = spans[hover.step];
@@ -167,7 +169,10 @@ export function RunTimeline({
       const parts = [step.agent + (step.item ? ` · ${step.item}` : ""), barStatus(step)];
       if (span) parts.push(fmtDur(span.end - span.start));
       if (step.model) parts.push(step.model);
-      if (step.costUsd != null) parts.push(usdDp(step.costUsd, 4));
+      if (step.costUsd != null) {
+        parts.push(usdDp(step.costUsd, 4));
+        estimated = !!step.costEstimated;
+      }
       if (tools[hover.step].length) parts.push($t("components.run-timeline.toolCall", { length: String(tools[hover.step].length), v1: tools[hover.step].length }));
       if ((step.attempts ?? 0) > 1) parts.push(`attempt ${step.attempts}`);
       if (step.skipReason) parts.push(step.skipReason);
@@ -176,7 +181,10 @@ export function RunTimeline({
   } else {
     const parts = [$t("components.run-timeline.nSteps", { n: run.steps.length }), fmtDur(total)];
     if (toolCount) parts.push($t("components.run-timeline.toolCall2", { toolCount: String(toolCount), v1: toolCount }));
-    if (totalCost > 0) parts.push(usdDp(totalCost, 4));
+    if (totalCost > 0) {
+      parts.push(usdDp(totalCost, 4));
+      estimated = run.steps.some((s) => s.costEstimated);
+    }
     if (win) parts.unshift(`${fmtTick(wFrom)} – ${win.to == null ? "now" : fmtTick(wTo)}`);
     readout = parts.join(" · ");
   }
@@ -391,7 +399,7 @@ export function RunTimeline({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-xs text-fg-muted">
-        <span className="min-w-0 flex-1 truncate tabular-nums">{readout}</span>
+        <span className="min-w-0 flex-1 truncate tabular-nums">{readout}<EstimatedCost when={estimated} /></span>
         <span className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
           <Tooltip label={$t("components.run-timeline.zoomOut")}>
             <button

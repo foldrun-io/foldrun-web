@@ -71,6 +71,7 @@ import { SearchField } from "@foldrun/ui/react/list";
 import { cn } from "@foldrun/ui/react/cn";
 import { outcomeOf, type Outcome } from "@/components/outcome-model";
 import { statsLine, fmtAgo, fmtCost } from "@/components/graph-stats-model";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { idOf, isMajor, layoutGraph, workspaceOf, type LayoutName } from "@/components/graph-layout-model";
 
 // The model lives in server/graph.ts so the account view draws with the same
@@ -943,7 +944,7 @@ function Details({
             </div>
             <div>
               <dt className="text-fg-muted">{$t("workspace.graph-graph-client.spend7Days")}</dt>
-              <dd className="mt-0.5 tabular-nums text-fg">{fmtCost(stats.cost)}</dd>
+              <dd className="mt-0.5 tabular-nums text-fg">{fmtCost(stats.cost)}<EstimatedCost when={stats.costEstimated} /></dd>
             </div>
           </dl>
         )}

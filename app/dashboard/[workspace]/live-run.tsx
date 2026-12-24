@@ -54,6 +54,7 @@ import { cn } from "@foldrun/ui/react/cn";
 import { AlertTriangle, ChevronRight, CircleHelp, Code2, Ellipsis, FlaskConical, Hand, Pencil, RotateCcw, Square, Trash2, Webhook, XCircle } from "lucide-react";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { EstimatedCost, estimatedCostHelp } from "@/components/estimated-cost";
 import { moneyAt, usdDp } from "@/components/money";
 import { creditsRateOf, creditsToUsd } from "@/lib/credits";
 import type { StepMoney } from "@/server/run-charges";
@@ -489,6 +490,7 @@ export function LiveRun({
   }, [run, live]);
 
   const totalCost = run.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const totalEstimated = run.steps.some((s) => s.costEstimated);
   // Which step's "edit & re-run" box is open, and its draft.
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
@@ -881,7 +883,7 @@ export function LiveRun({
         {run.test && <Tag hint={testRunHint()}>{$t("workspace.live-run.test")}</Tag>}
         {liveDot}
         {(!compactHeader || live) && <span className="tabular-nums">{run.finishedAt || hydrated ? `${elapsed(run, clock).toFixed(1)}s` : "…"}</span>}
-        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{usdDp(totalCost, 4)}</span>}
+        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{usdDp(totalCost, 4)}<EstimatedCost when={totalEstimated} /></span>}
         <span className="ms-auto flex items-center gap-2">{actions}</span>
       </div>
       )}
@@ -1115,7 +1117,7 @@ export function LiveRun({
                     </span>
                   </Tooltip>
                 )}
-                <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} perUsd={creditsPerUsd} />
+                <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} estimated={step.costEstimated} perUsd={creditsPerUsd} />
               </span>
               <Status outcome={shownOutcome} label={shownStatus} className="max-sm:hidden" />
               {/* Steps before this one are carried with their results; this
@@ -1195,7 +1197,7 @@ export function LiveRun({
                 )}
                 {pod.tries && (
                   <span className={pod.line ? "mt-0.5 block" : "block"}>
-                    <span className="font-medium">{$t("workspace.live-run.tries")}</span> {pod.tries}
+                    <span className="font-medium">{$t("workspace.live-run.tries")}</span> {pod.tries}<EstimatedCost when={step.tries?.some((t) => t.costEstimated)} />
                   </span>
                 )}
               </p>
@@ -1445,8 +1447,8 @@ export function LiveRun({
             // times is one that does not know where it is, and the fix is a
             // path in its prompt, not a bigger model.
             const denied = deniedPaths(step);
+            const cost = step.costUsd != null ? usdDp(step.costUsd, 4) : null;
             const usage = [
-              step.costUsd != null ? usdDp(step.costUsd, 4) : null,
               fmtTokenLine(step.tokens),
               typeof step.turns === "number" ? $t("workspace.live-run.nTurns", { n: step.turns }) : null,
               durationMs != null && durationMs > 0 ? fmtDur(durationMs) : null,
@@ -1575,9 +1577,9 @@ export function LiveRun({
                       <span className="text-danger">{out.error}</span>
                     </IoRow>
                   )}
-                  {usage.length > 0 && (
+                  {(cost || usage.length > 0) && (
                     <IoRow k="usage">
-                      <span className="tabular-nums text-fg-muted">{usage.join(" · ")}</span>
+                      <span className="tabular-nums text-fg-muted">{cost}{cost && <EstimatedCost when={step.costEstimated} />}{cost && usage.length > 0 && " · "}{usage.join(" · ")}</span>
                     </IoRow>
                   )}
                   {cacheNote && (
@@ -1723,21 +1725,22 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
 
 /** A step's money in its header (FOL-658): what it was charged once the run
  *  settled, else its estimate so far; the providers' price of its tokens in
- *  the tooltip. Without money from the page (an older record), the token
+ *  the tooltip, with why when that price is an estimate. Without money from the page (an older record), the token
  *  price as before. */
-function StepMoneyChip({ money, costUsd, perUsd }: { money?: StepMoney; costUsd: number | null; perUsd: number | null }) {
-  if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}</span> : null;
+function StepMoneyChip({ money, costUsd, estimated, perUsd }: { money?: StepMoney; costUsd: number | null; estimated?: boolean; perUsd: number | null }) {
+  if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}<EstimatedCost when={estimated} /></span> : null;
   const cost = costUsd != null ? usdDp(costUsd, 4) : "—";
+  const why = estimated && costUsd != null ? <span className="mt-1 block">{estimatedCostHelp()}</span> : null;
   if (money.chargedUsd !== null) {
     return (
-      <Tooltip label={$t("workspace.live-run.stepChargedHelp", { cost })}>
+      <Tooltip label={<>{$t("workspace.live-run.stepChargedHelp", { cost })}{why}</>}>
         <span>{$t("workspace.live-run.stepCharged", { amount: moneyAt(money.chargedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
       </Tooltip>
     );
   }
   if (!(money.estimatedUsd > 0) && costUsd == null) return null;
   return (
-    <Tooltip label={$t("workspace.live-run.stepEstimatedHelp", { cost })}>
+    <Tooltip label={<>{$t("workspace.live-run.stepEstimatedHelp", { cost })}{why}</>}>
       <span>{$t("workspace.live-run.stepEstimated", { amount: moneyAt(money.estimatedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
     </Tooltip>
   );
