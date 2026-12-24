@@ -33,7 +33,7 @@ import { useHydrated } from "@/components/browser-value";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { RunTimeline, traceEvents, stepSpan, fmtDur } from "@/components/run-timeline";
 import { stepInputs, stepOutputs, fmtTokens, fmtBytes, fmtCached, fmtTokenDetail, fmtTokenLine, promptCacheNote, type StepRef, deniedPaths } from "@/components/step-io-model";
-import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor } from "@/components/live-run-model";
+import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor, heldByHooks } from "@/components/live-run-model";
 import type { RunOutputFile } from "@/lib/store";
 import { refusalText } from "@/lib/run-output-refusal";
 import { BrowserTheater } from "@/components/run-browser";
@@ -841,7 +841,7 @@ export function LiveRun({
               <Callout size="lg" role="alert" key={`g${i}`} tone="warning" icon={<Hand />} title={$t("workspace.live-run.budgetGateTitle", { spent: moneyAt(st.budgetGate.spentUsd, st.budgetGate.creditsPerUsd), budget: moneyAt(st.budgetGate.ceilingUsd, st.budgetGate.creditsPerUsd) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.reviewAndDecide")}</Button>}>
                 <p className="text-fg-secondary">{$t("workspace.live-run.budgetGateBody", { steps: st.budgetGate.steps })}</p>
               </Callout>
-            ) : st.waitFor === "event" ? (
+            ) : st.waitFor === "event" && !heldByHooks(st) ? (
               <Callout size="lg" role="status" key={`g${i}`} tone="info" icon={<Webhook />} title={$t("workspace.live-run.stepIsWaitingForAnExternal", { v0: String(i + 1), agent: String(st.agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.releaseOrReject")}</Button>}>
                 <p className="text-fg-secondary">{$t("workspace.live-run.whateverPostsItsEventUrlReleases")}</p>
               </Callout>
@@ -851,9 +851,9 @@ export function LiveRun({
                 tone="warning"
                 icon={<Hand />}
                 title={$t("workspace.live-run.stepIsWaitingForYou", { v0: String(i + 1), agent: String(st.agent) })}
-                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{st.ask ? $t("workspace.live-run.answer") : $t("workspace.live-run.reviewAndDecide")}</Button>}
+                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{st.ask && !heldByHooks(st) ? $t("workspace.live-run.answer") : $t("workspace.live-run.reviewAndDecide")}</Button>}
               >
-                <p className="break-words text-fg-secondary">{st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : $t("workspace.live-run.approveItToRunOrReject")}</p>
+                <p className="break-words text-fg-secondary">{heldByHooks(st) ? $t("workspace.live-run.hooksHoldStart", { why: heldByHooks(st)!.map((a) => `${a.hook}: ${a.reason}`).join("; ") }) : st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : $t("workspace.live-run.approveItToRunOrReject")}</p>
               </Callout>
             ),
           )}
@@ -1238,7 +1238,7 @@ export function LiveRun({
           )}
           {/* A `wait: event` step waits on the outside world, not a person:
               its own box, with the URL that releases it and a payload. */}
-          {step.status === "awaiting-approval" && step.waitFor === "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
+          {step.status === "awaiting-approval" && step.waitFor === "event" && !heldByHooks(step) && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <EventWaitBox workspace={workspace} tenant={tenant} runId={run.id} index={i} step={step} />
           )}
           {step.status === "awaiting-approval" && step.budgetGate && !step.budgetGate.answeredAt && (() => {
@@ -1286,12 +1286,18 @@ export function LiveRun({
               </Callout>
             );
           })()}
-          {step.status === "awaiting-approval" && step.waitFor !== "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
+          {step.status === "awaiting-approval" && (step.waitFor !== "event" || heldByHooks(step)) && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <Callout tone="warning" className="mb-4 p-3 sm:p-4" bodyClassName="space-y-3">
               <span className="flex items-center gap-2 text-sm font-medium text-fg">
                 <Hand className="size-4 shrink-0 text-warning" aria-hidden />
-                {step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : $t("workspace.live-run.waitingForYouBeforeThisStep")}
+                {heldByHooks(step) ? $t("workspace.live-run.hooksAskBeforeStart") : step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : $t("workspace.live-run.waitingForYouBeforeThisStep")}
               </span>
+              {/* FOL-794: which hooks hold it, and why, in their own words. */}
+              {heldByHooks(step)?.map((a) => (
+                <span key={a.hook} className="block break-words text-[13px] text-fg-secondary">
+                  <span className="font-mono text-fg">{a.hook}</span>: {a.reason}
+                </span>
+              ))}
               {run.test && (
                 <span className="block text-[13px] text-fg-secondary">
                   {$t("workspace.live-run.thisIsATestRunApproving")}
@@ -1389,10 +1395,10 @@ export function LiveRun({
                 workspace={workspace}
                 tenant={tenant}
                 path={$t("workspace.live-run.flowsMd", { v0: String(run.flow ?? "flow") })}
-                label={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                label={step.ask && !heldByHooks(step) ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 value={notes[i] ?? ""}
                 onChange={(next) => setNotes((n) => ({ ...n, [i]: next }))}
-                placeholder={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                placeholder={step.ask && !heldByHooks(step) ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 rows={2}
                 className={cn(inputBase, "py-2 text-[13px]")}
               />

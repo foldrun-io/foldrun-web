@@ -188,9 +188,10 @@ const LastCheck = { ...nullable(obj({ checkedAt: str(), results: arr(ProviderChe
 
 const PendingGate = obj({
   workspace: str(), runId: str(), flow: str(), at: { ...int, description: "the agent's index in the run, from 0" }, agent: str(),
-  question: str("the ask: text, else the agent's instruction"), asked: { ...bool, description: "the flow wrote an ask:" },
+  question: str("the ask: text, else the agent's instruction; what the hooks said, when hooks ask"), asked: { ...bool, description: "the flow wrote an ask:" },
   startedAt: str(), waitingSince: str(),
-  gate: str("this opening's id (sg-…), what POST …/runs/<id>/approve takes as gate; absent on an agent that stopped before gates had ids"),
+  gate: str("this opening's id (sg-…; hg-… when agent.before hooks ask), what POST …/runs/<id>/approve takes as gate; absent on an agent that stopped before gates had ids"),
+  hooks: { ...arr(obj({ hook: str(), reason: str() })), description: "the agent.before hooks that ask before this agent starts, and why; absent on any other gate. Decided only by naming gate, by a signed-in person or their own foldrun login" },
 });
 const PendingQuestion = obj({
   browser: obj({ available: bool, deadlineAt: str("ISO 8601") }),

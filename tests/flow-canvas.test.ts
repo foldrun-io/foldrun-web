@@ -369,6 +369,19 @@ test("FOL-792: a card whose agent runs a hook that may ask carries the gate, nam
   assert.ok(!gatesOf(3).some((x) => x.label === hook));
 });
 
+test("FOL-794: a hook that may ask before the agent starts is its own gate, on a command's card too", () => {
+  const f = parse("---\ntrigger: manual\n---\n\n1. [[held]] — send\n2. [[held]] — build\n   run: npm run build\n3. [[both]] — tidy\n");
+  const start = { name: "sends", bash: false, on: "agent.before" };
+  const agents = { held: agent("held", { askingHooks: [start] }), both: agent("both", { askingHooks: [start, { name: "deletes", bash: true, on: "tool.before" }] }) };
+  const sp = buildSpine({ steps: f.steps, agents, flows: [] });
+  const gatesOf = (i: number) => sp.flatMap((g) => g.cards).find((c) => c.index === i)!.gates;
+  const hold = $t("components.flow-canvas-model.hookMayHoldStart"), call = $t("components.flow-canvas-model.hookMayAsk");
+  for (const i of [0, 1]) assert.deepEqual(gatesOf(i).map((g) => g.label), [hold]);
+  assert.match(gatesOf(0)[0].title ?? "", /sends/);
+  assert.deepEqual(gatesOf(2).map((g) => g.label), [hold, call]);
+  assert.doesNotMatch(gatesOf(2)[1].title ?? "", /sends/);
+});
+
 test("a picker scrolls only by what it lacks below its +, never the + under the top bar", () => {
   const room = { top: 72, bottom: 16 };
   const at = (anchorTop: number, picker: number, viewport = 1080) => pickerScroll({ anchorTop, anchorBottom: anchorTop + 28, viewport, picker, offset: 6, room });

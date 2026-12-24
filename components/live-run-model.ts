@@ -70,6 +70,13 @@ export function activeStep(run: Pick<RunRecord, "status" | "steps">): number {
   return -1;
 }
 
+/** The open question of the agent.before hooks that hold this agent's start
+ *  (FOL-794), one line per hook; null when none does. The browser's reading of
+ *  core's hookGateOpen, whose module needs a filesystem. */
+export function heldByHooks(step: Pick<StepRecord, "status" | "gate">): { hook: string; reason: string }[] | null {
+  return step.status === "awaiting-approval" && step.gate?.kind === "hook" && !step.gate.answer ? step.gate.asks ?? [] : null;
+}
+
 const STEP_RANK: Record<string, number> = {
   pending: 0,
   "awaiting-approval": 2,

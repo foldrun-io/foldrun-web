@@ -240,3 +240,66 @@ test("approval.before refuses a held call's approval with its words; its note ri
     fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
   }
 });
+
+// ---- FOL-794: agent.before hooks hold an agent's start; the run is parked.
+
+const HG = "hg-00000000000000a1";
+const held = (id: string, extra: object = {}, flow = "daily") =>
+  writeRun("acme", "desk", {
+    id, flow, status: "awaiting-approval", parkedAt: "2026-12-24T10:00:00.000Z", startedBy: "starter@acme.test", startedAt: "2026-12-24T09:59:00.000Z", finishedAt: null,
+    steps: [
+      { agent: "writer", instruction: "draft", group: 1, optional: false, status: "awaiting-approval", events: [], result: null, costUsd: 0, attempts: 1,
+        gate: { id: HG, openedAt: "2026-12-24T10:00:00.000Z", kind: "hook", asks: [{ hook: "sends", reason: "a person approves each send", digest: "d1" }, { hook: "spend", reason: "over 100", digest: "d2" }] }, ...extra },
+    ],
+  } as never);
+const { readRun } = await import("../../foldrun-core/src/store.ts");
+const gateNow = (id: string) => readRun("acme", "desk", id)!.steps[0]!;
+
+test("a held start is decided by naming it, by a person; the yes is theirs and the run goes on", async () => {
+  held("run-s1");
+  const listed = (await (await approvalsRoute.GET(new NextRequest("http://x/v1/approvals", { headers: { authorization: `Bearer ${ed}` } }))).json()).approvals.find((g: { runId: string }) => g.runId === "run-s1");
+  assert.equal(listed.gate, HG);
+  assert.equal(listed.at, 0);
+  assert.equal(listed.asked, false);
+  assert.equal(listed.waitingSince, "2026-12-24T10:00:00.000Z");
+  assert.deepEqual(listed.hooks, [{ hook: "sends", reason: "a person approves each send" }, { hook: "spend", reason: "over 100" }], "no digest leaves the record");
+  assert.match(listed.question, /sends: a person approves each send\nspend: over 100/);
+
+  assert.equal((await approve("run-s1", handKey, { decision: "approve", gate: HG })).status, 401, "a key made by hand");
+  assert.equal((await approve("run-s1", starter, { decision: "approve", gate: HG })).status, 403, "their own run");
+  for (const body of [{ decision: "approve" }, { decision: "approve", at: 0 }, { decision: "approve", all: true }]) {
+    const res = await approve("run-s1", ed, body);
+    assert.equal(res.status, 409, JSON.stringify(body));
+    assert.match(JSON.stringify(await res.json()), new RegExp(HG), "it says which gate to name");
+  }
+  assert.equal(gateNow("run-s1").gate?.answer, undefined);
+
+  const res = await approve("run-s1", ed, { decision: "approve", gate: HG, note: "test list only" });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal(gateNow("run-s1").status, "pending");
+  assert.equal(gateNow("run-s1").gate?.by, "by ed@acme.test");
+  assert.equal(gateNow("run-s1").startApprovals?.[0]?.gate, HG);
+  assert.equal((await approve("run-s1", owner, { decision: "reject", gate: HG })).status, 409, "one answer");
+});
+
+test("a held start keeps the flow's approvers:, takes no payload, and is an item of its own in the inbox", async () => {
+  held("run-s2", { waitFor: "event", eventPayload: "{}" }, "guarded");
+  assert.equal((await approve("run-s2", ed, { decision: "approve", gate: HG })).status, 403, "not on approvers:");
+  assert.equal((await approve("run-s2", ed, { payload: "x" })).status, 400, "no event releases it");
+  const { inboxFor } = await import("../server/inbox.ts");
+  const item = (await inboxFor("acme", "owner@acme.test", null, { role: "owner" })).items.find((i) => i.id === `gate:desk/run-s2/0/${HG}`);
+  assert.equal(item?.bucket, "mine");
+  assert.match(item!.title, /writer waits for approval to start/);
+  assert.match(item!.detail ?? "", /a person approves each send; spend: over 100/);
+  assert.equal((await approve("run-s2", owner, { decision: "reject", gate: HG, reason: "no" })).status, 200);
+  assert.equal(gateNow("run-s2").gate?.decision, "reject");
+});
+
+test("the run page: a hook's question is told from the step's own gate and from an event it waited on", async () => {
+  const { heldByHooks } = await import("../components/live-run-model.ts");
+  const gate = { id: HG, openedAt: "t", kind: "hook" as const, asks: [{ hook: "sends", reason: "r", digest: "d" }] };
+  assert.equal(heldByHooks({ status: "awaiting-approval", gate })?.[0]?.hook, "sends");
+  assert.equal(heldByHooks({ status: "awaiting-approval", gate: { ...gate, answer: "c" } }), null);
+  assert.equal(heldByHooks({ status: "awaiting-approval", gate: { id: "sg-1", openedAt: "t", kind: "step" } }), null);
+  assert.equal(heldByHooks({ status: "pending", gate }), null);
+});

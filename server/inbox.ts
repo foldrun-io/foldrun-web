@@ -173,18 +173,18 @@ export async function inboxFor(
     // starter may answer it: it is their own cap.
     const b = g.budget;
     items.push({
-      id: b ? `gate:${g.workspace}/${g.runId}/${g.step}/${b.gate}` : `gate:${g.workspace}/${g.runId}/${g.step}`,
+      id: b ? `gate:${g.workspace}/${g.runId}/${g.step}/${b.gate}` : g.hooks ? `gate:${g.workspace}/${g.runId}/${g.step}/${g.gate}` : `gate:${g.workspace}/${g.runId}/${g.step}`,
       kind: "approval",
       bucket,
       why: b
         ? startedByMe ? (canDecide ? "your run reached its budget — continue or stop it" : "your run reached its budget — an approver of the flow decides") : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"
         : startedByMe ? "your run — someone else decides its gate" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve",
       workspace: g.workspace,
-      title: b ? `${g.flow} — spent ${formatMoney(b.spentUsd, b.creditsPerUsd)} of its ${formatMoney(b.ceilingUsd, b.creditsPerUsd)} budget` : `${g.flow} — ${g.agent} waits for approval`,
+      title: b ? `${g.flow} — spent ${formatMoney(b.spentUsd, b.creditsPerUsd)} of its ${formatMoney(b.ceilingUsd, b.creditsPerUsd)} budget` : g.hooks ? `${g.flow} — ${g.agent} waits for approval to start` : `${g.flow} — ${g.agent} waits for approval`,
       subject: `${g.flow} — ${g.agent}`,
       detail: b
         ? `it asks before it starts ${b.steps === 1 ? "its next agent" : `its next ${b.steps} agents`}: continue once, with more, or stop`
-        : g.question.split("\n")[0].slice(0, 240),
+        : (g.hooks ? g.question.replaceAll("\n", "; ") : g.question.split("\n")[0]).slice(0, 240),
       at: g.waitingSince,
       href: runHref(g.workspace, g.runId, tenant),
     });

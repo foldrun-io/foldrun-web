@@ -57,6 +57,8 @@ interface Gate {
   /** FOL-793: this opening's id — named, so the answer reaches this gate and
    *  never one that opened at the same agent since. */
   gate?: string;
+  /** FOL-794: the agent.before hooks that ask before this agent starts, and why. */
+  hooks?: { hook: string; reason: string }[];
 }
 
 // Every 20 s while the tab is looked at; every 60 s while it is not. A
@@ -284,7 +286,7 @@ export function PendingApprovals() {
                 ) : (
                   <Tooltip label={g.question}>
                     <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                      {g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
+                      {g.hooks ? $t("components.pending-approvals.hookHoldsStart", { why: g.question }) : g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
                     </span>
                   </Tooltip>
                 )}

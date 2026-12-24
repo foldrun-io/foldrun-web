@@ -4,7 +4,8 @@
 // disagree about what is waiting (see app/v1/approvals/route.ts for why the
 // unit is the waiting step, not the run).
 
-import { listAllRunSummaries, readRun } from "@/lib/store";
+import { hookGateOpen, listAllRunSummaries, readRun } from "@/lib/store";
+import { startAskText } from "@/lib/approvals";
 import { findMember, standingOf } from "@/server/users";
 import { sessionTurnOf } from "@/platform/session-turns";
 import { can, type Role } from "@/platform/permissions";
@@ -36,6 +37,9 @@ export interface PendingGate {
    *  gate the person saw and never one that opened since. Absent on a step
    *  that parked before gates had ids. */
   gate?: string;
+  /** FOL-794: agent.before hooks ask a person before this agent starts: which,
+   *  and why. `gate` (hg-…) must be named, by a person foldrun can name. */
+  hooks?: { hook: string; reason: string }[];
 }
 
 /** A question an agent asked mid-step (tools: [ask]) — its sandbox is live
@@ -86,6 +90,24 @@ export async function pendingForPeople(tenant: string, scope: string[] | null, v
             startedAt: r.startedAt,
             waitingSince: s.waitingSince ?? r.startedAt,
             budget: { gate: bg.id, spentUsd: bg.spentUsd, ceilingUsd: bg.ceilingUsd, steps: bg.steps, ...(bg.creditsPerUsd ? { creditsPerUsd: bg.creditsPerUsd } : {}) },
+          });
+          return;
+        }
+        // FOL-794: a hook holds the agent's start — a person's to answer,
+        // whatever the step waited on before (wait: event included).
+        if (hookGateOpen(s)) {
+          approvals.push({
+            workspace: r.workspace,
+            runId: r.id,
+            flow: r.flow,
+            step: i,
+            agent: s.agent,
+            question: startAskText(s.gate!),
+            asked: false,
+            startedAt: r.startedAt,
+            waitingSince: s.gate!.openedAt,
+            gate: s.gate!.id,
+            hooks: (s.gate!.asks ?? []).map(({ hook, reason }) => ({ hook, reason })),
           });
           return;
         }

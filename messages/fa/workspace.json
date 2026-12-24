@@ -869,6 +869,8 @@
     "hideFullAnswer": "پنهان کردن پاسخ کامل",
     "in": "ورودی",
     "in2": "· {fmtDur} · {fmtCount} ورودی",
+    "hooksAskBeforeStart": "یک هوک پیش از شروع این ایجنت از یک نفر تأیید می‌خواهد. تا آن زمان چیزی اجرا نمی‌شود و هزینه‌ای ندارد.",
+    "hooksHoldStart": "پیش از شروع، یک هوک می‌پرسد: {why}",
     "itAsks": "می‌پرسد: {ask}",
     "itNeedsVcpuGib": "{why}. نیاز: {cpus} vCPU · {memGiB} GiB",
     "itsTraceAndArchivedOutputsAre": "ردگیری و خروجی‌های بایگانی‌شده آن پاک می‌شود. هزینه‌اش در دفتر سازمان می‌ماند.",
