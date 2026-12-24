@@ -31,7 +31,7 @@ export interface AgentTeam {
   /** Its step hooks that may hold a tool call for a person (`can: [ask]`,
    *  core `askingStepHooks`); `bash`: its `tool:` matches a `run:` step's
    *  command. Unset or empty: none. */
-  askingHooks?: { name: string; bash: boolean }[];
+  askingHooks?: { name: string; bash: boolean; on?: string }[];
 }
 
 export interface CanvasWarning {
@@ -134,9 +134,13 @@ export function stepGates(s: FlowStep, agent: AgentTeam | null): Gate[] {
  *  approves. Shown on the step, beside the gates the flow file sets. */
 export function askingHookChips(agent: AgentTeam | null, command = false): Chip[] {
   // A run: step's one call is its command, as Bash: only hooks that match Bash can hold it.
-  const hooks = (agent?.askingHooks ?? []).filter((h) => !command || h.bash).map((h) => h.name);
-  if (!hooks.length) return [];
-  return [{ label: $t("components.flow-canvas-model.hookMayAsk"), tone: "warning", title: $t("components.flow-canvas-model.hookMayAskTitle", { hooks: hooks.join(", ") }) }];
+  const asking = agent?.askingHooks ?? [];
+  const hooks = asking.filter((h) => h.on !== "agent.before" && (!command || h.bash)).map((h) => h.name);
+  // FOL-794: a hook on the agent's start holds a command's start too, and the run waits with nothing rented.
+  const starts = asking.filter((h) => h.on === "agent.before").map((h) => h.name);
+  const held: Chip[] = starts.length ? [{ label: $t("components.flow-canvas-model.hookMayHoldStart"), tone: "warning", title: $t("components.flow-canvas-model.hookMayHoldStartTitle", { hooks: starts.join(", ") }) }] : [];
+  if (!hooks.length) return held;
+  return [...held, { label: $t("components.flow-canvas-model.hookMayAsk"), tone: "warning", title: $t("components.flow-canvas-model.hookMayAskTitle", { hooks: hooks.join(", ") }) }];
 }
 
 // ---------- validation ----------

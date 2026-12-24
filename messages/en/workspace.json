@@ -869,6 +869,8 @@
     "hideFullAnswer": "hide full answer",
     "in": "In",
     "in2": "· {fmtDur} · {fmtCount} in",
+    "hooksAskBeforeStart": "A hook asks a person before this agent starts. While it waits, this agent does not run and costs nothing.",
+    "hooksHoldStart": "Before it starts, a hook asks: {why}",
     "itAsks": "It asks: {ask}",
     "itNeedsVcpuGib": "{why}. It needs {cpus} vCPU · {memGiB} GiB",
     "itsTraceAndArchivedOutputsAre": "Its trace and archived outputs are erased. The ledger keeps what it cost.",
