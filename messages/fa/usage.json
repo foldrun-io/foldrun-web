@@ -216,8 +216,10 @@
     "creditsAWeek": "سقف هفتگی",
     "claudePrice": "قیمت Claude",
     "claudeListOver": "قیمت رسمی ÷ {discount}",
-    "yourPrice": "قیمت شما",
-    "yourPriceNote": "«قیمت شما» هزینهٔ Claude از اعتبار اشتراک است: قیمت رسمی Anthropic تقسیم بر {discount}. هزینه از شارژ کیف پول و در حالت سریع همان قیمت کناری است.",
-    "yourPriceInOut": "ورودی ⁦{input}⁩ · خروجی ⁦{output}⁩"
+    "yourInput1m": "ورودی، قیمت شما / 1M",
+    "yourOutput1m": "خروجی، قیمت شما / 1M",
+    "extractPage": "استخراج متن: یک صفحه",
+    "extractScannedPage": "استخراج متن: یک صفحهٔ اسکن‌شده",
+    "yourPriceNote": "«قیمت شما» هزینهٔ Claude از اعتبار اشتراک است: قیمت رسمی Anthropic تقسیم بر {discount}. هزینه از شارژ کیف پول و در حالت سریع همان قیمت عادی این جدول است."
   }
 }

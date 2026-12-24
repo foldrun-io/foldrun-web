@@ -2,17 +2,18 @@
 // (FOL-125). Server components over what GET /v1/organization/usage and GET /v1/organization/usage/rates
 // answer: the page and the API read the same function, so they cannot differ.
 
+import type { ComponentProps } from "react";
 import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t } from "@/i18n";
 import { Calculator, Coins } from "lucide-react";
 import { Callout, Chip, EmptyState, SectionTitle, Stat, StatGrid } from "@foldrun/ui/react/page";
-import { DataTable } from "@foldrun/ui/react/table";
+import { DataTable, TableCard } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { LocalTime } from "@/components/local-time";
 import { toolUnitLabel } from "@/components/value-labels";
 import { creditsFigure, creditsSaid, moneyAt, usd, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
-import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit, weekCapLine } from "@/components/usage-format";
+import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit, weekCapLine, creditsShown, usdShown } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
 import type { MeterRates, OneWallet, PricingCatalogue, SubscriberPrices } from "@/platform/billing";
 
@@ -244,11 +245,24 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
   }
   // Sold on one wallet: every size says its credits, not dollars of Claude.
   const inCredits = (catalogue?.subscriptions ?? []).some((p) => p.creditsPerMonth !== undefined);
+  // A million tokens: dollars as before; on one wallet its credits under them.
+  // `mine`: from the subscription's credits; a dash where the listed price is paid.
+  const tokenPrice = (n: number | null | undefined, mine = false) => {
+    if (n === null || n === undefined) return dim;
+    if (!inCredits || !catalogue) return usd(n);
+    return (
+      <span className={mine ? "whitespace-nowrap font-medium text-success" : "whitespace-nowrap"}>
+        {usdShown(n)}
+        <span className="block text-xs font-normal text-fg-subtle">{$t("components.money.credits", { amount: creditsShown(n / catalogue.creditUsd), n: n / catalogue.creditUsd })}</span>
+      </span>
+    );
+  };
   const yours = new Map((own?.prices ?? []).map((p) => [`${p.provider}:${p.model}`, p]));
   return (
     <>
       {rates && (
-        <DataTable
+        <WideTable
+          head={0}
           title={$t("usage.tabs.whatYouAreCharged")}
           minWidth="min-w-[520px]"
           columns={[{ label: $t("usage.tabs.meter") }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.inCredits"), align: "end" }]}
@@ -268,7 +282,8 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
       {catalogue && sold && (
         <div className="mt-4">
           {/* The one subscription's sizes, as Billing → Plan sells them (27 Nov 2026): the same catalogue, every figure the console's. */}
-          <DataTable
+          <WideTable
+            head={0}
             title={$t("usage.tabs.subscriptionSizes")}
             minWidth="min-w-[560px]"
             columns={[
@@ -304,7 +319,8 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
       {catalogue && (catalogue.tools ?? []).length > 0 && (
         <div className="mt-4">
           {/* The platform tools at the console's prices (FOL-569: extract per page, scanned page and minute read). */}
-          <DataTable
+          <WideTable
+            head={0}
             title={$t("usage.tabs.platformTools")}
             minWidth="min-w-[520px]"
             columns={[{ label: $t("usage.tabs.tool") }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.inCredits"), align: "end" }]}
@@ -329,10 +345,11 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
       )}
       {catalogue && catalogue.models.prices.length > 0 && (
         <div className="mt-4">
-          <DataTable
+          <WideTable
+            head={1}
             title={$t("usage.tabs.tokensOnFoldrunSModelsProvider", { margin: String(catalogue.models.margin) })}
-            minWidth="min-w-[640px]"
-            columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }, ...(own ? [{ label: $t("usage.tabs.yourPrice"), align: "end" as const }] : [])]}
+            minWidth={own ? "min-w-[900px]" : "min-w-[640px]"}
+            columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }, ...(own ? [{ label: $t("usage.tabs.yourInput1m"), align: "end" as const }, { label: $t("usage.tabs.yourOutput1m"), align: "end" as const }] : [])]}
             rows={catalogue.models.prices.flatMap(({ provider, model, fast, ...standard }) =>
               [standard, ...(fast ? [fast] : [])].map(m => ({
                 key: `${provider}:${model}:${m === fast ? "fast" : "standard"}`,
@@ -343,10 +360,10 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
                     {m === fast && <Chip className="ms-2" tone="info">{$t("usage.tabs.fastTopUps")}</Chip>}
                     {m.over && <span className="block text-xs text-fg-subtle">{longPromptPrice(m.over, usd)}</span>}
                   </span>,
-                  usd(m.inputPerMTok),
-                  usd(m.outputPerMTok),
-                  m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok),
-                  ...(own ? [m === fast ? dim : yourPrice(yours.get(`${provider}:${model}`))] : []),
+                  tokenPrice(m.inputPerMTok),
+                  tokenPrice(m.outputPerMTok),
+                  tokenPrice(m.cacheReadPerMTok),
+                  ...(own ? (["inputPerMTok", "outputPerMTok"] as const).map((k) => tokenPrice(m === fast ? null : yours.get(`${provider}:${model}`)?.[k], true)) : []),
                 ],
               })))}
           />
@@ -358,13 +375,6 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
       )}
     </>
   );
-}
-
-const fourth = (n: number) => usdExact(Math.round(n * 1e4) / 1e4);
-
-/** What a million tokens cost from the subscription's credits; a dash where they pay the listed price. */
-function yourPrice(p: SubscriberPrices["prices"][number] | undefined) {
-  return p ? <span className="font-medium text-success">{$t("usage.tabs.yourPriceInOut", { input: fourth(p.inputPerMTok), output: fourth(p.outputPerMTok) })}</span> : dim;
 }
 
 /** A platform tool's name, for a line that has no unit beside it. */
@@ -379,6 +389,40 @@ function platformToolTitle(tool: string, unit: string): string | undefined {
   if (tool === "web_fetch") return $t("values.tool.web_fetch");
   if (tool === "web_browse") return $t("values.tool.web_browse");
   if (tool === "docs") return $t("values.tool.docs");
-  if (tool === "extract") return /minute/.test(unit) ? $t("values.tool.extract_transcribe") : $t("values.tool.extract_text");
+  if (tool === "extract") {
+    // What one charge covers, or the list has two rows of one name.
+    if (/minute/.test(unit)) return $t("values.tool.extract_transcribe");
+    if (unit === "scanned page") return $t("usage.tabs.extractScannedPage");
+    return unit === "page" ? $t("usage.tabs.extractPage") : $t("values.tool.extract_text");
+  }
   return undefined;
+}
+
+/** A price table with more columns than a phone holds: under `md` each row is
+ *  its own block, `head`'s cell on top and every other one beside its column's
+ *  name, so no price is off the side of the screen. */
+function WideTable({ head, title, columns, rows, minWidth }: Pick<ComponentProps<typeof DataTable>, "title" | "columns" | "rows" | "minWidth"> & { head: number }) {
+  return (
+    <>
+      <div className="hidden md:block"><DataTable title={title} columns={columns} rows={rows} minWidth={minWidth} /></div>
+      <TableCard className="md:hidden">
+        <p className="border-b border-line-faint px-4 py-2 text-[13px] text-fg-muted">{title}</p>
+        <ul className="divide-y divide-line-faint">
+          {rows.map((r) => (
+            <li key={r.key} className="px-4 py-3 text-sm text-fg">
+              {r.cells[head]}
+              <dl className="mt-2 space-y-1.5">
+                {columns.map((c, i) => i !== head && (
+                  <div key={i} className="flex items-baseline justify-between gap-4">
+                    <dt className="text-[13px] text-fg-muted">{c.label}</dt>
+                    <dd className="text-end tabular-nums">{r.cells[i]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </TableCard>
+    </>
+  );
 }
