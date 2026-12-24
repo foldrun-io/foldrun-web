@@ -6,15 +6,18 @@ import { versionedJson } from "@/server/api-version";
 // POST …/runs/<id>/message. platform/session-messages.ts says why.
 //
 // Sending needs `run:start` in the project: the same right that already
-// lets a caller join the conversation by its id. Reading needs a member.
+// lets a caller join the conversation by its id. Reading needs a member; a read
+// by one who may send makes the id known, so others can write to it.
 
 import { NextRequest, NextResponse } from "next/server";
-import { cliLoginPerson, errorResponse, requirePermission, requireTenant, refuse, refuseWith } from "@/server/api";
-import { NoRecipient, recipientOf, sessionOwner } from "@/platform/code-sessions";
+import { cliLoginPerson, errorResponse, requireCaller, requirePermission, refuse, refuseWith } from "@/server/api";
+import { can } from "@/platform/permissions";
+import { NoRecipient, noteInboxRead, recipientOf, sessionOwner } from "@/platform/code-sessions";
 import { memberNames } from "@/server/member-names";
 import { requireWorkspace } from "@/lib/storage";
 import { workspaceDir } from "@/lib/store";
 import fs from "node:fs";
+import { opsError } from "@/lib/ops-log.ts";
 import { jsonObject } from "@/server/body";
 import { idempotent } from "@/server/idempotency";
 import { contextIdProblem } from "@/lib/conversation";
@@ -41,7 +44,7 @@ function known(err: unknown): NextResponse | null {
 export async function GET(req: NextRequest, ctx: Ctx) {
   try {
     const { workspace, context } = await ctx.params;
-    const tenant = await requireTenant(req);
+    const { tenant, actor } = await requireCaller(req);
     requireWorkspace(tenant, workspace);
     const problem = contextIdProblem(context);
     if (problem) return refuse(problem, 400);
@@ -62,6 +65,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     // FOL-466 (design 4): whether each came from a session of this session's own owner. Material from another person's
     // session counts as outside for whoever reads it, whatever its sender reported: a client marks its conversation so.
     const receiver = await sessionOwner(tenant, workspace, context);
+    // Nobody registered it, but someone who could take its messages reads them here: from now on a message to it is
+    // taken in, not refused as unknown (FOL-611). A read is answered whether or not that could be kept.
+    if (receiver === null && can(actor.role, "run:start")) await noteInboxRead(tenant, workspace, context).catch((err) => opsError("session_messages.read_not_noted", err, { tenant, workspace }));
     const owners = new Map<string, string | null>();
     for (const m of messages) if (m.fromContext && !owners.has(m.fromContext)) owners.set(m.fromContext, await sessionOwner(tenant, workspace, m.fromContext));
     return versionedJson(req, { context, messages: messages.map((m) => ({ ...m, sameOwner: receiver !== null && !!m.fromContext && owners.get(m.fromContext) === receiver })) });

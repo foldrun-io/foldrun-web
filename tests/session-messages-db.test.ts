@@ -172,6 +172,29 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   assert.deepEqual(await (await conv.PATCH(req("PATCH", editor, P, { name: null }), mp("code-tk"))).json(), { context: "code-tk", name: null });
 });
 
+test("an id nobody registered: 404 for a sender until someone who may start runs reads its inbox, then a message to it waits there (FOL-611)", opts, async () => {
+  const { migrate } = await import("@/platform/db.ts");
+  await migrate();
+  const { NextRequest } = await import("next/server");
+  const { createApiKey } = await import("../server/auth.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
+  const editor = (await createApiKey(TENANT, "ed-read", "ana@acme.test", undefined, "editor")).key;
+  const viewer = (await createApiKey(TENANT, "vi-read", "ana@acme.test", undefined, "viewer")).key;
+  const ask = (key: string, method: "GET" | "POST", context: string, q = "") =>
+    messages[method](new NextRequest(`https://app.example.test/v1/projects/desk/sessions/${context}/messages${q}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify({ text: "hi" }) } : {}) }), { params: Promise.resolve({ workspace: "desk", context }) });
+  const unknown = await ask(editor, "POST", "code-old-cli");
+  assert.equal(unknown.status, 404);
+  assert.equal((await unknown.json()).code, "session_unknown");
+  assert.equal((await ask(viewer, "GET", "code-old-cli", "?waiting=1")).status, 200);
+  assert.equal((await ask(editor, "GET", "code-old-cli", "?sent=1")).status, 200);
+  assert.equal((await ask(editor, "POST", "code-old-cli")).status, 404, "a viewer takes no messages, and what it sent is not its inbox");
+  assert.equal((await ask(editor, "GET", "code-old-cli", "?waiting=1")).status, 200);
+  const sent = await ask(editor, "POST", "code-old-cli");
+  assert.equal(sent.status, 201);
+  const { delivery } = await sent.json();
+  assert.deepEqual([delivery.state, delivery.for], ["waiting", null]);
+});
+
 test("the thread between two conversations, both ways, and what one sent (FOL-307)", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
