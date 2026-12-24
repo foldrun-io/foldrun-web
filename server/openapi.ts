@@ -170,11 +170,11 @@ const CreditPots: Schema = obj({
 });
 
 const PlanTermsProps: Record<string, Schema> = {
-  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: { ...int, description: "included credits that expire at the end of the subscription period" },
+  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: { ...int, description: "the credits a period gives, which end with it: on one wallet the subscription's own, for everything; on the older terms the included ones" },
   storageGb: int,
   computeAtOnce: obj({ vcpu: { type: "number" }, memGiB: { type: "number" } }),
   lane: str("normal | fast"),
-  paysForTokens: { ...bool, description: "whether the plan provides subscription credit for Claude tokens on /v1/messages" },
+  paysForTokens: { ...bool, description: "whether a subscription is live: on one wallet its credits pay for everything; on the older terms its subscription credit pays Claude tokens on /v1/messages only" },
 };
 
 const MeterRatesSchema: Schema = obj({
@@ -189,6 +189,7 @@ const MeterRatesSchema: Schema = obj({
 const PricingCatalogueSchema: Schema = obj({
   version: { ...int, description: "the settings version the figures were read at" },
   creditUsd: { type: "number" },
+  topUpMonths: { type: "number", description: "one wallet: how many months a top-up lasts; absent until it is on sale, while top-ups do not end" },
   subscriptions: arr(obj({
     id: str("starter | pro | max | ultra"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,

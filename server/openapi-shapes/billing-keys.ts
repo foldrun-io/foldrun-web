@@ -221,15 +221,18 @@ const ExtraUsage = obj(
 const PlanOffer = obj({
   prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }),
   available: obj({ starter: bool, pro: bool, max: bool, ultra: bool }),
-  credits: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "each plan's subscription credit per period, USD at list price; null: not set" } as Schema,
-  weeklyCaps: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "the most of it one week allows, USD at list price; null: no weekly cap" } as Schema,
+  credits: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "older terms: each plan's subscription credit per period, USD at list price; null: not set. On one wallet read `planCredits`" } as Schema,
+  weeklyCaps: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "older terms: the most of it one week allows, USD at list price; null: no weekly cap" } as Schema,
   plan: nullable(CodingPlan),
   balanceUsd: num,
   allowance: nullable(PlanAllowance),
   codeTiers: obj({ fast: obj({ covered: bool }), default: obj({ covered: bool }), max: obj({ covered: bool }) }),
   entitlement: Entitlement,
   extraUsage: nullable(ExtraUsage),
-  wallet: { ...obj({ totalUsd: { ...num, description: "the credits balance, in USD" }, lowCredits: bool, payg: { ...bool, description: "a limit is full and top-ups pay" }, creditsPerUsd: nullable(num), ...OneWalletProps }, ["totalUsd", "payg"]), description: "For callers with all projects. On one wallet it carries the fields of GET /v1/usage `wallet` too." } as Schema,
+  wallet: { ...obj({ totalUsd: { ...num, description: "the ledger's balance, in USD: top-ups alone. On one wallet what can be spent is `leftCredits`" }, lowCredits: bool, payg: { ...bool, description: "a limit is full and top-ups pay" }, creditsPerUsd: nullable(num), ...OneWalletProps }, ["totalUsd", "payg"]), description: "For callers with all projects. On one wallet it carries the fields of GET /v1/usage `wallet` too." } as Schema,
+  walletState: WalletFieldsProps.walletState!,
+  walletChange: WalletFieldsProps.walletChange!,
+  planCredits: { type: "object", description: "What each plan on sale gives for a 30-day period, by plan. Absent until one wallet is on sale, or where no plan is sold.", additionalProperties: obj({ creditsPerMonth: num1("the credits of a period, for everything"), creditsPerWeek: num1("the most of them one week may use"), claudeDiscount: num1("what Anthropic's list price is divided by while they pay for Claude") }) } as Schema,
 });
 const CODING_PLANS: Record<string, Shape> = {
   "GET /v1/billing/coding-plan": { response: PlanOffer },
@@ -427,6 +430,7 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/billing/wallet": {
     response: obj({
       enabled: { ...bool, description: "billing is on" },
+      creditsPerUsd: { ...nullable(num), description: "what a dollar here is in the credits every page shows (100: 1 credit = $0.01); null: dollars are shown" } as Schema,
       stripe: { ...bool, description: "card payments are configured on this install" },
       summary: obj({
         balanceUsd: num,
