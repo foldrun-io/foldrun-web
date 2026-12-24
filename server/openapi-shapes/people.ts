@@ -393,6 +393,7 @@ export const SHAPES: Record<string, Shape> = {
         capUsd: { type: ["number", "null"] },
         dailyUsd: { type: ["number", "null"], description: "the most its model calls may spend per UTC day, USD" },
         walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for them over the key's life, USD; null: the organization's own terms; the plan pays first" },
+        oneWallet: { ...bool, description: "true: this organization pays for everything from one wallet of credits; absent on older terms" },
       }),
     }, ["code", "hostname", "expiresAt", "status", "createdAt", "requestedFrom", "requestedCountry", "sameNetwork", "approveBy"]),
   },

@@ -10,17 +10,18 @@ import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { LocalTime } from "@/components/local-time";
 import { toolUnitLabel } from "@/components/value-labels";
-import { moneyAt, usd, usdExact } from "@/components/money";
+import { creditsFigure, creditsSaid, moneyAt, usd, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit, weekCapLine } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
-import type { MeterRates, PricingCatalogue } from "@/platform/billing";
+import type { MeterRates, OneWallet, PricingCatalogue, SubscriberPrices } from "@/platform/billing";
 
 const dim = <span className="text-fg-subtle">—</span>;
 
 /** Wallet credits and the subscription allowance. Null where the caller may not read the wallet. */
 export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   if (!c) return null;
+  if (c.wallet) return <WalletBlock w={c.wallet} />;
   const plan = c.plan;
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   const week = plan?.status === "active" && !c.allowance?.monthUnset ? weekCapLine(c.allowance) : null;
@@ -64,6 +65,38 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
           {$t("usage.tabs.thePlanRenews")} <LocalTime iso={plan.resetsAt} />.
         </p>
       )}
+    </section>
+  );
+}
+
+/** One wallet: the two kinds of credits and this week's part, as GET /v1/usage says them. */
+function WalletBlock({ w }: { w: OneWallet }) {
+  const at = (iso: string) => $el(<LocalTime iso={iso} />);
+  return (
+    <section className="mb-10">
+      <SectionTitle title={$t("usage.tabs.walletTitle")} description={w.subscription ? $t("usage.tabs.walletDescription") : $t("usage.tabs.walletDescriptionTopUp")} />
+      <StatGrid className={w.subscription ? "md:grid-cols-4 xl:grid-cols-4" : "md:grid-cols-2 xl:grid-cols-2"}>
+        <Stat label={$t("usage.tabs.walletLeft")} value={creditsSaid(w.leftCredits)} />
+        {w.subscription && (
+          <Stat
+            label={$t("usage.tabs.walletSubscription")}
+            value={$t("usage.tabs.walletLeftOf", { left: creditsFigure(w.subscription.leftCredits), of: creditsFigure(w.subscription.ofCredits) })}
+            sub={<>{$rich("usage.tabs.walletEnds", { localTime: at(w.subscription.endsAt) })}</>}
+          />
+        )}
+        {w.week && (
+          <Stat
+            label={$t("usage.tabs.walletWeek")}
+            value={$t("usage.tabs.walletLeftOf", { left: creditsFigure(w.week.leftCredits), of: creditsFigure(w.week.ofCredits) })}
+            sub={<>{$rich("usage.tabs.theWeekResets", { localTime: at(w.week.resetsAt) })}</>}
+          />
+        )}
+        <Stat
+          label={$t("usage.tabs.walletTopUp")}
+          value={creditsSaid(w.topUp.leftCredits)}
+          sub={w.topUp.nextEndsAt && w.topUp.nextEndsCredits !== null ? <>{$rich("usage.tabs.walletTopUpEnds", { credits: creditsSaid(w.topUp.nextEndsCredits), localTime: at(w.topUp.nextEndsAt) })}</> : undefined}
+        />
+      </StatGrid>
     </section>
   );
 }
@@ -203,10 +236,15 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
   );
 }
 
-export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | null; catalogue: PricingCatalogue | null; planId: string | null }) {
+/** `sold`: this organization's brand sells a subscription. `own`: what Claude
+ *  costs from its subscription credits (one wallet), or null. */
+export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: { rates: MeterRates | null; catalogue: PricingCatalogue | null; planId: string | null; sold?: boolean; own?: SubscriberPrices | null }) {
   if (!rates && !catalogue) {
     return <EmptyState icon={<Coins />} title={$t("usage.tabs.nothingIsBilledHere")} description={$t("usage.tabs.thisInstallDoesNotChargeFor")} />;
   }
+  // Sold on one wallet: every size says its credits, not dollars of Claude.
+  const inCredits = (catalogue?.subscriptions ?? []).some((p) => p.creditsPerMonth !== undefined);
+  const yours = new Map((own?.prices ?? []).map((p) => [`${p.provider}:${p.model}`, p]));
   return (
     <>
       {rates && (
@@ -215,10 +253,10 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
           minWidth="min-w-[520px]"
           columns={[{ label: $t("usage.tabs.meter") }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.inCredits"), align: "end" }]}
           rows={[
-            ["vCPU", rates.vcpuUsdPerHour, "per vCPU-hour"],
-            ["RAM", rates.ramUsdPerGibHour, "per GiB-hour"],
-            [$t("usage.tabs.sandboxDisk"), rates.diskUsdPerGibMonth, "per GiB-month"],
-            [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, "per GB-month"],
+            ["vCPU", rates.vcpuUsdPerHour, $t("usage.tabs.perVcpuHour")],
+            ["RAM", rates.ramUsdPerGibHour, $t("usage.tabs.perGibHour")],
+            [$t("usage.tabs.sandboxDisk"), rates.diskUsdPerGibMonth, $t("usage.tabs.perGibMonth")],
+            [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, $t("usage.tabs.perGbMonth")],
             [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, $t("usage.tabs.perGb")],
             [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, $t("usage.tabs.perGb")],
           ].map(([name, rate, per]) => ({
@@ -227,21 +265,32 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
           }))}
         />
       )}
-      {catalogue && (
+      {catalogue && sold && (
         <div className="mt-4">
           {/* The one subscription's sizes, as Billing → Plan sells them (27 Nov 2026): the same catalogue, every figure the console's. */}
           <DataTable
             title={$t("usage.tabs.subscriptionSizes")}
             minWidth="min-w-[560px]"
-            columns={[{ label: $t("usage.tabs.plan") }, { label: $t("usage.tabs.price"), align: "end" }, { label: $t("usage.tabs.modelAMonth"), align: "end" }]}
+            columns={[
+              { label: $t("usage.tabs.plan") }, { label: $t("usage.tabs.price"), align: "end" },
+              ...(inCredits
+                ? [{ label: $t("usage.tabs.creditsAMonth"), align: "end" as const }, { label: $t("usage.tabs.creditsAWeek"), align: "end" as const }, { label: $t("usage.tabs.claudePrice"), align: "end" as const }]
+                : [{ label: $t("usage.tabs.modelAMonth"), align: "end" as const }]),
+            ]}
             rows={(catalogue.subscriptions ?? []).map((p) => ({
               key: p.id,
               cells: [
                 <span key="n" className="font-medium">{p.name}{p.id === planId && <Chip tone="good" className="ms-2">{$t("usage.tabs.yours")}</Chip>}</span>,
                 $t("usage.tabs.per30Days", { usd: usd(p.priceUsd) }),
-                // No monthly allowance set for the size (FOL-780): its plan-covered
-                // calls are refused, never "not limited".
-                p.model.monthUsd === null ? <span key="m" className="text-fg-subtle">{$t("usage.tabs.monthAllowanceNotConfigured")}</span> : usd(p.model.monthUsd),
+                ...(inCredits
+                  ? [
+                      p.creditsPerMonth === undefined ? dim : creditsFigure(p.creditsPerMonth),
+                      p.creditsPerWeek === undefined ? dim : creditsFigure(p.creditsPerWeek),
+                      p.claudeDiscount === undefined ? dim : $t("usage.tabs.claudeListOver", { discount: creditsFigure(p.claudeDiscount) }),
+                    ]
+                  // No monthly allowance set for the size (FOL-780): its plan-covered
+                  // calls are refused, never "not limited".
+                  : [p.model.monthUsd === null ? <span key="m" className="text-fg-subtle">{$t("usage.tabs.monthAllowanceNotConfigured")}</span> : usd(p.model.monthUsd)]),
               ],
             }))}
           />
@@ -268,7 +317,7 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
                 ) : (
                   <span key="r">
                     {usdExact(t.usd)} <span className="text-fg-subtle">{$t("usage.tabs.perToolUnit", { unit: toolUnitLabel(t.unit) })}</span>
-                    {t.minimum && <span className="block text-xs text-fg-subtle">{$t("usage.tabs.atLeast", { minimum: t.minimum })}</span>}
+                    {t.minimum && <span className="block text-xs text-fg-subtle">{t.minimum === "1 minute" ? $t("usage.tabs.atLeastMinute") : $t("usage.tabs.atLeast", { minimum: t.minimum })}</span>}
                   </span>
                 ),
                 t.forSale === false ? dim : fmtCredits(t.usd / catalogue.creditUsd),
@@ -283,7 +332,7 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
           <DataTable
             title={$t("usage.tabs.tokensOnFoldrunSModelsProvider", { margin: String(catalogue.models.margin) })}
             minWidth="min-w-[640px]"
-            columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }]}
+            columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }, ...(own ? [{ label: $t("usage.tabs.yourPrice"), align: "end" as const }] : [])]}
             rows={catalogue.models.prices.flatMap(({ provider, model, fast, ...standard }) =>
               [standard, ...(fast ? [fast] : [])].map(m => ({
                 key: `${provider}:${model}:${m === fast ? "fast" : "standard"}`,
@@ -297,9 +346,11 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
                   usd(m.inputPerMTok),
                   usd(m.outputPerMTok),
                   m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok),
+                  ...(own ? [m === fast ? dim : yourPrice(yours.get(`${provider}:${model}`))] : []),
                 ],
               })))}
           />
+          {own && <p className="mt-2 max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">{$t("usage.tabs.yourPriceNote", { discount: creditsFigure(own.discount) })}</p>}
         </div>
       )}
       {catalogue && catalogue.models.soon.length > 0 && (
@@ -307,6 +358,18 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
       )}
     </>
   );
+}
+
+const fourth = (n: number) => usdExact(Math.round(n * 1e4) / 1e4);
+
+/** What a million tokens cost from the subscription's credits; a dash where they pay the listed price. */
+function yourPrice(p: SubscriberPrices["prices"][number] | undefined) {
+  return p ? <span className="font-medium text-success">{$t("usage.tabs.yourPriceInOut", { input: fourth(p.inputPerMTok), output: fourth(p.outputPerMTok) })}</span> : dim;
+}
+
+/** A platform tool's name, for a line that has no unit beside it. */
+export function toolTitle(tool: string): string {
+  return platformToolTitle(tool === "docs_read" ? "docs" : tool, "") ?? tool;
 }
 
 /** A platform tool's name in the reader's language (the catalogue's title is

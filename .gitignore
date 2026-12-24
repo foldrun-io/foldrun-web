@@ -64,6 +64,7 @@ next-env.d.ts
 /components/billing-details-form.tsx
 /components/low-balance-banner.tsx
 /components/balance-pill.tsx
+/components/wallet-words.tsx
 /components/manage-in-stripe.tsx
 /components/support-banner.tsx
 /tests/admin-export.test.ts
@@ -82,6 +83,7 @@ next-env.d.ts
 /tests/partner-signups-route.test.ts
 /tests/coding-plan-routes.test.ts
 /tests/billing-labels.test.ts
+/tests/one-wallet-words.test.ts
 /tests/billing-invoices.test.ts
 /tests/flags-routes.test.ts
 /tests/status-routes.test.ts

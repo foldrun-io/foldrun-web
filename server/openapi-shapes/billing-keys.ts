@@ -145,6 +145,28 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
   },
 };
 
+// One wallet, everything in credits (owner LOCK, 24 Dec 2026). The same
+// object on GET /v1/usage, /v1/organization/usage, /v1/billing and its wallet.
+const num1 = (description: string): Schema => ({ type: "number", description });
+const NewTerms = "Absent on an organization whose plan is still on the older terms, and until one wallet is on sale.";
+export const OneWalletProps: Record<string, Schema> = {
+  leftCredits: num1("what can still be spent: the subscription's part and the top-ups together, never below zero"),
+  subscription: { type: ["object", "null"], description: "the running period's credits; null without a subscription", properties: { leftCredits: num, ofCredits: num, endsAt: str("ISO time: unspent credits end then") }, required: ["leftCredits", "ofCredits", "endsAt"] },
+  topUp: obj({ leftCredits: num1("below zero: owed"), nextEndsAt: { type: ["string", "null"], description: "the soonest date some of them end; null when none does" }, nextEndsCredits: { type: ["number", "null"], description: "how much ends then" } }),
+  week: { type: ["object", "null"], description: "what this week may still use of the period's credits; null without a subscription", properties: { leftCredits: num, ofCredits: num, resetsAt: str("ISO time") }, required: ["leftCredits", "ofCredits", "resetsAt"] },
+  claudeDiscount: { type: ["number", "null"], description: "what Claude's list price is divided by while the subscription pays; null without one" },
+  paidFrom: { type: "string", enum: ["subscription", "top_up", "none"], description: "what the next call is paid from" },
+  limitReached: { type: ["string", "null"], enum: ["week", "period", null], description: "the limit that is full, also while top-ups pay" },
+};
+export const OneWalletShape: Schema = { ...obj(OneWalletProps), description: `One wallet, in credits (1 credit = $0.01). ${NewTerms}` };
+/** What the billing routes add to it (platform wallet-facts.ts walletFields). */
+export const WalletFieldsProps: Record<string, Schema> = {
+  wallet: { ...OneWalletShape, description: `${OneWalletShape.description} Only for callers with all projects.` },
+  topUps: { ...obj({ ends: arr(obj({ kind: { type: "string", enum: ["topup", "gift"] }, credits: num, endsAt: str("ISO time") }), "what ends, soonest first"), neverEndsCredits: num1("credits that never end; below zero: owed") }), description: `The top-up part by end date. Only for callers with all projects. ${NewTerms}` },
+  walletState: { ...obj({ paidFrom: OneWalletProps.paidFrom!, limitReached: OneWalletProps.limitReached!, resetsAt: { type: ["string", "null"], description: "when the full limit comes back; null: none is full, or the plan ends instead of renewing" }, weekResetsAt: { type: ["string", "null"], description: "the weekly limit's next reset" }, biggerPlan: { ...bool, description: "a bigger plan is on sale to this organization" } }), description: `Who pays now, for every caller. ${NewTerms}` },
+  walletChange: { ...obj({ at: str("ISO time: the renewal"), name: str("the plan it renews as"), credits: num1("credits a period"), week: num1("the most of them in a week"), claudeDiscount: num }), description: "On the older terms only: what the plan becomes at its renewal, and when." },
+};
+
 // The foldrun subscription (14 Nov 2026, FOL-173; one for every hosted
 // account since 23 Nov 2026): Pro or Max, paid from the wallet for thirty
 // days and renewed from it.
@@ -207,6 +229,7 @@ const PlanOffer = obj({
   codeTiers: obj({ fast: obj({ covered: bool }), default: obj({ covered: bool }), max: obj({ covered: bool }) }),
   entitlement: Entitlement,
   extraUsage: nullable(ExtraUsage),
+  wallet: { ...obj({ totalUsd: { ...num, description: "the credits balance, in USD" }, lowCredits: bool, payg: { ...bool, description: "a limit is full and top-ups pay" }, creditsPerUsd: nullable(num), ...OneWalletProps }, ["totalUsd", "payg"]), description: "For callers with all projects. On one wallet it carries the fields of GET /v1/usage `wallet` too." } as Schema,
 });
 const CODING_PLANS: Record<string, Shape> = {
   "GET /v1/billing/coding-plan": { response: PlanOffer },
@@ -420,6 +443,7 @@ export const SHAPES: Record<string, Shape> = {
         overdraft: { ...obj({ limitUsd: { type: ["number", "null"] } }), type: ["object", "null"] },
         waived: Waived,
       }),
+      ...WalletFieldsProps,
       cardSaved: bool,
       autoTopUp: nullable(AutoTopUp),
       email: { type: ["string", "null"], description: "where low-balance warnings go" },

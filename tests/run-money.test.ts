@@ -226,3 +226,16 @@ test("a run a subscription's credits paid in part: each agent's share is of the 
   const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN_CREDITS}.json`), "utf8"));
   assert.deepEqual([agentCharge(rec, "a", charges), agentCharge(rec, "b", charges)], [1, 3]);
 });
+
+test("one wallet: what a renewed plan paid of a run is its part, not the wallet's, and the total stays", async () => {
+  const id = "run-renewed", closes = "2026-11-10T00:00:00.000Z";
+  gwRun(id, ago(10 * 60_000));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "run", usd: -0.3, runId: id, split: { awaits: { closes, usd: 0.2 } } } as never,
+    { t: ago(5 * 60_000), kind: "adjustment", usd: 0.2, key: `renewal-paid:${T}`, receipt: { closes } } as never,
+  ]);
+  const { runCharges } = await import("@/server/run-charges");
+  const c = await runCharges(T);
+  assert.equal(c.usd.get(id), 0.3);
+  assert.equal(c.covered.get(id), 0.2, "the plan's part");
+});

@@ -25,6 +25,7 @@ export const BILLING_FILES = [
   "components/billing-details-form.tsx",
   "components/low-balance-banner.tsx",
   "components/balance-pill.tsx",
+  "components/wallet-words.tsx",
   "components/manage-in-stripe.tsx",
   "components/support-banner.tsx",
 ];
@@ -197,6 +198,7 @@ export const BILLING_TESTS = [
   "admin-ops-logs.test.ts",
   "feedback-ops.test.ts",
   "billing-labels.test.ts",
+  "one-wallet-words.test.ts",
   "key-revoke-any-kind.test.ts",
   "raw-fetch-allow-hosted.json",
 ];
