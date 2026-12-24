@@ -205,3 +205,15 @@ test("dashboard list charges use the original ledger without exposing billing or
   assert.deepEqual(shown.map(({ costUsd, charged }) => [costUsd, charged]), [[0.7, true], [0.2, true]]);
   assert.doesNotMatch(JSON.stringify(shown), /prior-payer|billingOrigin/);
 });
+
+test("a run a subscription's credits paid in part: each agent's share is of the whole charge, once", async () => {
+  const RUN_CREDITS = "run-money-credits";
+  gwRun(RUN_CREDITS, ago(10 * 60_000));
+  appendLedgerFile(T, [{ t: ago(5 * 60_000), kind: "run", usd: -1, runId: RUN_CREDITS, key: `run:${RUN_CREDITS}`, agents: { a: 1, b: 3 }, split: { modelUsd: 0, computeUsd: 1, networkUsd: 0, coveredUsd: 3, subPeriod: ago(86_400_000), covered: { modelUsd: 0, computeUsd: 3, networkUsd: 0 } } } as never]);
+  const r = await getRun(RUN_CREDITS);
+  assert.deepEqual([r.chargedUsd, r.coveredUsd], [4, 3]);
+  const { runCharges, agentCharge } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN_CREDITS}.json`), "utf8"));
+  assert.deepEqual([agentCharge(rec, "a", charges), agentCharge(rec, "b", charges)], [1, 3]);
+});

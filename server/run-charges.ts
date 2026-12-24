@@ -10,7 +10,7 @@
 // paid by the plan's credit and so not in usd): both are what the run cost.
 
 import { opsError } from "@/lib/ops-log.ts";
-import { readLedger, attributeToAgents, attributeToSteps, splitMicro } from "@/platform/ledger";
+import { readLedger, attributeToAgents, attributeToSteps, periodPaidUsd, splitMicro } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
 import { runCallRows, runsWithUnsettledCalls, type RunCallMoney } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
@@ -209,8 +209,9 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
-        // A historical line's agents split its whole charge, plan draw included.
-        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && historicalDraw > 0 ? plan - historicalDraw : plan));
+        // The agents of a historical line, and of one a period's credits paid, split its whole charge.
+        const inAgents = e.agents ? wallet + historicalDraw + periodPaidUsd(e) : 0;
+        add(unsplit, e.runId, wallet + plan - inAgents);
       } else if (e.kind === "adjustment" && e.reason === "usage" && typeof e.key === "string" && e.key.startsWith(`run:${e.runId}:exec:`)) {
         // A step execution a boundary booked before the run's own line
         // (FOL-713 B3b-4): the run's own money, by the agent its line names.
