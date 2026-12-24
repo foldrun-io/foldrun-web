@@ -86,6 +86,19 @@ export function emailChangedMail(oldAddress: string, newAddress: string, name: s
   };
 }
 
+/** To the old address: support moved the login, at someone's request. */
+export function loginMovedMail(name: string, tenant: string, from: string, to: string): FaMail {
+  const at = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date());
+  return {
+    subject: `پشتیبانی ${name} نشانی ورود شما را تغییر داد`,
+    text:
+      `پشتیبانی ${name} در ${at} نشانی ورود شما به سازمان «${tenant}» را تغییر داد.\n\n` +
+      `نشانی قبلی: ${from}\nنشانی جدید: ${to}\n\n` +
+      `نشانی جدید باید تأیید شود. اگر خودتان این تغییر را خواسته‌اید، کاری لازم نیست.\n\n` +
+      `اگر شما نخواسته‌اید، همین حالا به این ایمیل پاسخ بدهید تا آن را برگردانیم.\n`,
+  };
+}
+
 export function emailChangeConfirmMail(to: string, from: string, url: string, name: string): FaMail {
   const lead = `کسی که با ${from} وارد شده می‌خواهد نشانی ورود ${name} خود را به ${to} ببرد.`;
   const after = `تا کلیک نکنید چیزی عوض نمی‌شود. پیوند فقط یک بار و تا ${life(VERIFY_TTL_MS)} کار می‌کند. اگر شما نخواسته‌اید، نادیده بگیرید.`;

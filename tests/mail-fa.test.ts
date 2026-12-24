@@ -36,6 +36,7 @@ test("every Persian mail is Persian, names the brand it was given, and carries i
     fa.emailChangedMail("a@b.ir", "c@d.ir", "CloudAgent"),
     fa.emailChangeConfirmMail("c@d.ir", "a@b.ir", LINK, "CloudAgent"),
     fa.emailTakenMail("c@d.ir", "a@b.ir", "CloudAgent"),
+    fa.loginMovedMail("CloudAgent", "acme", "a@b.ir", "c@d.ir"),
   ];
   for (const m of mails) {
     assert.match(m.subject, ARABIC_LETTERS);
