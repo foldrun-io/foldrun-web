@@ -470,7 +470,7 @@ async function ModelsTab({ tenant, role, modelCatalogue }: {
 }) {
   return (
     <SettingsSection id="provider">
-      <ModelKey tenant={tenant} initial={{ ...describeAccountModel(tenant), foldrunModels: await modelCatalogue(), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} mayEdit={role === null || can(role, "secrets:write")} />
+      <ModelKey tenant={tenant} initial={{ ...describeAccountModel(tenant), foldrunModels: await modelCatalogue(), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} oneWallet={Boolean((await billing().walletFacts?.(tenant).catch(() => null))?.wallet)} mayEdit={role === null || can(role, "secrets:write")} />
     </SettingsSection>
   );
 }

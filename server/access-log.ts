@@ -26,6 +26,7 @@ import crypto from "node:crypto";
 import { ROUTES } from "./openapi-routes.ts";
 import { accountRouteRemovals, inboundRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { opsLog } from "../../foldrun-core/src/ops-log.ts";
+import { withMoneyScope } from "../../foldrun-platform/src/money-scope.ts";
 
 interface Seen {
   tenant?: string;
@@ -41,7 +42,7 @@ function store(): AsyncLocalStorage<Seen> {
 /** Run one request's handling so noteTenant can find where to write. */
 export function withAccessLog<T>(fn: () => T, requestId?: string): { result: T; seen: Seen } {
   const seen: Seen = requestId ? { requestId } : {};
-  const result = store().run(seen, fn);
+  const result = store().run(seen, () => withMoneyScope(fn));
   return { result, seen };
 }
 

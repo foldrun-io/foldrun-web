@@ -16,7 +16,7 @@ import { gatewayOffered } from "@/server/gateway-keys";
 import { CreditsBlock, TokensTab, ComputeTab, RatesTab } from "./tabs";
 import { accountUsage, spendHistory, type UsageBucket, type SpendSeries } from "@/platform/usage";
 import { LocalTime } from "@/components/local-time";
-import { moneyAt, usdExact } from "@/components/money";
+import { creditsSaid, moneyAt, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -28,7 +28,8 @@ import { platform } from "@/lib/platform";
 import { viewerScope, listMembers } from "@/server/users";
 import { membersUsage } from "@/platform/usage-members";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
+import { teamBrand } from "@/platform/team-brand";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   await requestLocale();
@@ -200,6 +201,8 @@ export default async function UsagePage({
   // The "yours" mark on the Rates tab: the subscription size the account is on,
   // never an old platform plan's id (Codex, 27 Nov 2026).
   const ent = tab === "rates" ? await billing().entitlement?.(tenant).catch(() => null) : null;
+  const ownPrices = tab === "rates" && scope === null ? await billing().subscriberPrices?.(tenant).catch(() => null) ?? null : null;
+  const sold = !hosted || tab !== "rates" || catalogue?.plansSold?.[await teamBrand(tenant).catch(() => requestBrand())] !== false;
   const subscriptionSize = ent && ent.kind === "active" && ent.source === "subscription" ? ent.plan : null;
 
   return (
@@ -233,7 +236,7 @@ export default async function UsagePage({
 
       {tab === "tokens" && <TokensTab u={u} />}
       {tab === "compute" && <ComputeTab u={u} />}
-      {tab === "rates" && <RatesTab rates={rates} catalogue={catalogue} planId={subscriptionSize} />}
+      {tab === "rates" && <RatesTab rates={rates} catalogue={catalogue} planId={subscriptionSize} sold={sold} own={ownPrices} />}
       {tab === "overview" && (
         <>
           <CreditsBlock c={u.credits} />
@@ -256,7 +259,7 @@ export default async function UsagePage({
         <Stat label={$t("usage.page.storage")} value={fmtBytes(u.totals.storageBytes)} />
         {/* The wallet is the whole account's: not shown to a member limited
             to some workspaces (ledger: null, 30 Oct 2026). */}
-        <Stat label={$t("usage.page.balanceInCredits")} value={u.ledger ? moneyAt(u.ledger.balanceUsd, creditsRate()) : "—"} />
+        <Stat label={$t("usage.page.balanceInCredits")} value={u.credits?.wallet ? creditsSaid(u.credits.wallet.leftCredits) : u.ledger ? moneyAt(u.ledger.balanceUsd, creditsRate()) : "—"} />
       </StatGrid>
 
       {/* What each desk and each agent costs, and whether that is moving.
@@ -311,7 +314,7 @@ export default async function UsagePage({
         <section className="mb-10">
           <SectionTitle title={$t("usage.page.byMember")} description={withLearnMore($t("usage.page.byMemberDescription"), "budgets-and-billing#what-a-credit-buys")} />
           <DataTable
-            columns={[{ label: $t("usage.page.member") }, { label: $t("usage.page.total"), align: "end" }, { label: $t("usage.page.coveredByPlan"), align: "end" }, { label: $t("usage.page.paidFromWallet"), align: "end" }]}
+            columns={[{ label: $t("usage.page.member") }, { label: $t("usage.page.total"), align: "end" }, { label: u.credits?.wallet ? $t("usage.tabs.walletSubscription") : $t("usage.page.coveredByPlan"), align: "end" }, { label: u.credits?.wallet ? $t("usage.tabs.walletTopUp") : $t("usage.page.paidFromWallet"), align: "end" }]}
             rows={memberRows.map((m) => ({
               key: m.member ?? "none",
               cells: [m.member ? (memberNames.get(m.member) ?? m.member) : $t("usage.page.unattributedMember"), moneyAt(m.usd, creditsRate()), moneyAt(m.coveredUsd, creditsRate()), moneyAt(m.walletUsd, creditsRate())],

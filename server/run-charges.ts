@@ -10,7 +10,7 @@
 // paid by the plan's credit and so not in usd): both are what the run cost.
 
 import { opsError } from "@/lib/ops-log.ts";
-import { readLedger, attributeToAgents, attributeToSteps, splitMicro } from "@/platform/ledger";
+import { readLedger, attributeToAgents, attributeToSteps, periodPaidUsd, renewalPaid, splitMicro } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
 import { runCallRows, runsWithUnsettledCalls, type RunCallMoney } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
@@ -197,29 +197,34 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
     const firstRead = Date.now();
     const young = new Set<string>();
     const lines = new Map<string, { wallet: number; plan: number }>();
-    for (const e of await readLedger(tenant)) {
+    const book = await readLedger(tenant);
+    // Written between a period's end and its renewal: what the renewed plan
+    // then paid is its part, given back to the wallet.
+    const gaveBack = renewalPaid(book);
+    for (const e of book) {
       if (typeof e.runId !== "string") continue;
       // Historical draws include the plan portion in the line’s charge.
       const historicalDraw = e.split?.coveredUsd === undefined && e.draw ? pos(e.draw.plan) : 0;
-      const wallet = pos(-e.usd) - historicalDraw, plan = pos(e.split?.coveredUsd) + historicalDraw;
+      const wallet = pos(-e.usd) - historicalDraw, plan = pos(e.split?.coveredUsd) + historicalDraw, back = gaveBack.get(e) ?? 0;
       if (e.kind === "run") {
         add(ownLine, e.runId, wallet + plan);
         add(usd, e.runId, wallet + plan);
-        add(covered, e.runId, plan);
+        add(covered, e.runId, plan + back);
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
-        if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
-        // A historical line's agents split its whole charge, plan draw included.
-        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && historicalDraw > 0 ? plan - historicalDraw : plan));
+        if (!((Date.parse(e.landedAt ?? e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
+        // The agents of a historical line, and of one a period's credits paid, split its whole charge.
+        const inAgents = e.agents ? wallet + historicalDraw + periodPaidUsd(e) : 0;
+        add(unsplit, e.runId, wallet + plan - inAgents);
       } else if (e.kind === "adjustment" && e.reason === "usage" && typeof e.key === "string" && e.key.startsWith(`run:${e.runId}:exec:`)) {
         // A step execution a boundary booked before the run's own line
         // (FOL-713 B3b-4): the run's own money, by the agent its line names.
         const per = execLines.get(e.runId) ?? [];
-        per.push({ execution: e.key.slice(`run:${e.runId}:exec:`.length), usd: wallet + plan, plan, agents: { ...(e.agents ?? {}) } });
+        per.push({ execution: e.key.slice(`run:${e.runId}:exec:`.length), usd: wallet + plan, plan: plan + back, agents: { ...(e.agents ?? {}) } });
         execLines.set(e.runId, per);
       } else if (e.kind === "adjustment" && e.reason === "usage") {
         const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
-        u.wallet += wallet; u.plan += plan;
+        u.wallet += wallet - back; u.plan += plan + back;
         lines.set(e.runId, u);
         const per = usageLines.get(e.runId) ?? [];
         per.push({ key: typeof e.key === "string" ? e.key : null, wallet, plan });

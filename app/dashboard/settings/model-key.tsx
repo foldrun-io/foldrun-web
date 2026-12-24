@@ -35,11 +35,14 @@ export function ModelKey({
   initial,
   presets,
   mayEdit,
+  oneWallet = false,
 }: {
   tenant: string;
   initial: AccountModelView;
   presets: { name: string; title: string; needsBaseUrl: boolean }[];
   mayEdit: boolean;
+  /** One wallet: subscription credits pay everything, then top-ups. */
+  oneWallet?: boolean;
 }) {
   const router = useRouter();
   const [model, setModel] = useState<AccountModelView>(initial);
@@ -102,7 +105,7 @@ export function ModelKey({
         ? { label: $t("settings.model-key.foldrunSModelsRefused"), variant: "bad" as const, text: $t("settings.model-key.runsAreRefusedUntilThisIs", { v0: String(chosen?.title ?? model.supply), v1: String(fm.refused ?? chosen?.reason ?? $t("settings.model-key.notAvailable2")) }) }
         : { label: $t("settings.model-key.foldrunSModels"), variant: "good" as const, text: $t("settings.model-key.billedInCreditsAtThePrice", { title: String(chosen.title) }) }
       : model.runsOn === "subscription"
-      ? { label: $t("settings.model-key.claudeSubscription"), variant: "good" as const, text: $t("settings.model-key.claudeOnYourClaudeCodePlan") }
+      ? { label: $t("settings.model-key.claudeSubscription"), variant: "good" as const, text: oneWallet ? $t("settings.model-key.subscriptionWallet") : $t("settings.model-key.claudeOnYourClaudeCodePlan") }
       : ownKey
       ? { label: $t("settings.model-key.yourOwnKey"), variant: "good" as const, text: `${model.provider ?? "custom"} ${model.keyHint ?? ""} · ${model.baseUrl ?? ""}` }
       : model.runsOn === "platform"

@@ -96,6 +96,15 @@ test("a run line under a minute old is not final yet", async () => {
   assert.equal(r.chargedUsd, null);
 });
 
+test("a line just written for a run that ended long ago is as young: its age is when it landed, not the date it bears", async () => {
+  gwRun("run-money-late", ago(40 * 60_000));
+  appendLedgerFile(T, [{ t: ago(40 * 60_000), landedAt: ago(5_000), kind: "run", usd: -0.05, runId: "run-money-late" } as never]);
+  assert.equal((await getRun("run-money-late")).settled, false);
+  gwRun("run-money-landed", ago(40 * 60_000));
+  appendLedgerFile(T, [{ t: ago(40 * 60_000), landedAt: ago(120_000), kind: "run", usd: -0.05, runId: "run-money-landed" } as never]);
+  assert.equal((await getRun("run-money-landed")).settled, true);
+});
+
 // FOL-713 B3b-4 (amendment 27c): a step execution a change of the plan's
 // credit booked on its own line (`run:<id>:exec:<executionId>`) is the run's
 // own money, by the step and agent that ran it — never a model call's line
@@ -204,4 +213,29 @@ test("dashboard list charges use the original ledger without exposing billing or
   const shown = records.map((run) => runLite(withoutPayer(run), chargesFor(run)));
   assert.deepEqual(shown.map(({ costUsd, charged }) => [costUsd, charged]), [[0.7, true], [0.2, true]]);
   assert.doesNotMatch(JSON.stringify(shown), /prior-payer|billingOrigin/);
+});
+
+test("a run a subscription's credits paid in part: each agent's share is of the whole charge, once", async () => {
+  const RUN_CREDITS = "run-money-credits";
+  gwRun(RUN_CREDITS, ago(10 * 60_000));
+  appendLedgerFile(T, [{ t: ago(5 * 60_000), kind: "run", usd: -1, runId: RUN_CREDITS, key: `run:${RUN_CREDITS}`, agents: { a: 1, b: 3 }, split: { modelUsd: 0, computeUsd: 1, networkUsd: 0, coveredUsd: 3, subPeriod: ago(86_400_000), covered: { modelUsd: 0, computeUsd: 3, networkUsd: 0 } } } as never]);
+  const r = await getRun(RUN_CREDITS);
+  assert.deepEqual([r.chargedUsd, r.coveredUsd], [4, 3]);
+  const { runCharges, agentCharge } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN_CREDITS}.json`), "utf8"));
+  assert.deepEqual([agentCharge(rec, "a", charges), agentCharge(rec, "b", charges)], [1, 3]);
+});
+
+test("one wallet: what a renewed plan paid of a run is its part, not the wallet's, and the total stays", async () => {
+  const id = "run-renewed", closes = "2026-11-10T00:00:00.000Z";
+  gwRun(id, ago(10 * 60_000));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "run", usd: -0.3, runId: id, split: { awaits: { closes, usd: 0.2 } } } as never,
+    { t: ago(5 * 60_000), kind: "adjustment", usd: 0.2, key: `renewal-paid:${T}`, receipt: { closes } } as never,
+  ]);
+  const { runCharges } = await import("@/server/run-charges");
+  const c = await runCharges(T);
+  assert.equal(c.usd.get(id), 0.3);
+  assert.equal(c.covered.get(id), 0.2, "the plan's part");
 });

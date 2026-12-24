@@ -12,6 +12,7 @@ import { projectResponseRoute, projectResponseSchema } from "./project-response-
 // .test.ts). The API guard (scripts/api-guard.mjs) can only protect fields a
 // schema names, which is why they matter.
 
+import { OneWalletShape, WalletFieldsProps } from "./openapi-shapes/billing-keys.ts";
 import { CustomerModelPrice } from "./openapi-shapes/account.ts";
 import { BATCH_SHAPES, batchPaths } from "./openapi-shapes/batches.ts";
 import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
@@ -169,11 +170,11 @@ const CreditPots: Schema = obj({
 });
 
 const PlanTermsProps: Record<string, Schema> = {
-  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: { ...int, description: "included credits that expire at the end of the subscription period" },
+  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: { ...int, description: "the credits a period gives, which end with it: on one wallet the subscription's own, for everything; on the older terms the included ones" },
   storageGb: int,
   computeAtOnce: obj({ vcpu: { type: "number" }, memGiB: { type: "number" } }),
   lane: str("normal | fast"),
-  paysForTokens: { ...bool, description: "whether the plan provides subscription credit for Claude tokens on /v1/messages" },
+  paysForTokens: { ...bool, description: "whether a subscription is live: on one wallet its credits pay for everything; on the older terms its subscription credit pays Claude tokens on /v1/messages only" },
 };
 
 const MeterRatesSchema: Schema = obj({
@@ -188,6 +189,7 @@ const MeterRatesSchema: Schema = obj({
 const PricingCatalogueSchema: Schema = obj({
   version: { ...int, description: "the settings version the figures were read at" },
   creditUsd: { type: "number" },
+  topUpMonths: { type: "number", description: "one wallet: how many months a top-up lasts; absent until it is on sale, while top-ups do not end" },
   subscriptions: arr(obj({
     id: str("starter | pro | max | ultra"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
@@ -195,6 +197,9 @@ const PricingCatalogueSchema: Schema = obj({
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max and Ultra)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
+    creditsPerMonth: { type: "number", description: "one wallet: the credits a 30-day period gives, for everything (1 credit = $0.01); absent until it is on sale" },
+    creditsPerWeek: { type: "number", description: "one wallet: the most of them one week may use" },
+    claudeDiscount: { type: "number", description: "one wallet: what Anthropic's list price is divided by when these credits pay for Claude" },
   }), "the one subscription's sizes on sale, smallest first; a size the console has no price for is not listed"),
   plansSold: { ...obj({ foldrun: bool, cloudagent: bool }), description: "which brands' organizations may buy a subscription (the console's billing.plan_brands; CloudAgent only since 15 Dec 2026): a brand marked false pays as it goes from the wallet and its site shows no plan" },
   contact: obj({ label: str() }),
@@ -843,6 +848,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           usdPerCredit: { type: "number" },
           pots: CreditPots,
           plan: nullable({ ...obj({ ...PlanTermsProps, status: { type: ["string", "null"], description: "active | past_due | cancelled" }, resetsAt: nstr("when the monthly grant next lands, or the plan's credits renew") }) }),
+          wallet: OneWalletShape,
           boughtOldestExpiresAt: nstr("when the oldest bought credit still unspent expires"),
           allowance: {
             ...nullable(obj({
@@ -938,9 +944,10 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       fullyWaived: { ...bool, description: "every leg is waived by the operator — the balance never stops a run" },
       overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
       notices: { type: "array", items: { type: "string" }, description: "what the organization should be told, worded by the server" },
+      ...WalletFieldsProps,
       creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
       welcomeCredits: { type: "array", items: obj({ leftUsd: { type: "number" }, expiresAt: { type: "string", format: "date-time" } }), description: "Unspent welcome credits already included in balanceUsd, earliest expiry first. Only for callers with all projects." },
-      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; organization-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "subscription credit covers eligible Claude messages; spendable credits pay for platform work and additional model use" },
+      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; organization-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "what each part of the wallet pays for. On one wallet the plan's credits pay for everything, then the top-ups; on the older terms the plan pays only for Claude messages" },
       entries: { type: "array", items: { ...obj({ workspace: str("the project, for a run charge") }), additionalProperties: true }, description: "the newest 100 ledger lines, newest first; a caller limited to some projects sees only theirs" },
     }),
   },
@@ -1434,8 +1441,10 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
                 message: str("What to do first, then why — enough on its own: a client may show only this"),
                 code: str("Where a caller can act on it — as `code` below"),
                 needs: obj({ balance: str("credits or subscription_credit"), name: str("Requested model, tool or run") }, ["balance"]),
-                balances: obj({ credits: int, subscription_credit: { type: ["integer", "null"] } }, ["credits", "subscription_credit"]),
-                plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"] },
+                balances: { ...obj({ credits: int, subscription_credit: { type: ["integer", "null"], description: "On older terms only" } }, ["credits"]), description: "On one wallet, only for callers with all projects" },
+                plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"], description: "On older terms only; on one wallet `wallet` says it" },
+                wallet: { ...OneWalletShape, description: "credits_empty on one wallet, for callers with all projects: what is left, which limit is reached and when it resets, as GET /v1/billing/wallet" },
+                walletState: { ...WalletFieldsProps.walletState!, description: "credits_empty on one wallet, for a caller limited to some projects: who pays now and when a full limit comes back, without amounts" },
                 top_up_url: str("The organization's billing page"),
                 retry_after: int,
                 foldrun: obj(
