@@ -42,10 +42,12 @@ export interface PromptFacts {
   exists?: boolean;
   /** What it should do, in the person's words. */
   want?: string;
+  /** The person's timezone, when the page knows it; otherwise the coding agent asks. */
+  zone?: string;
 }
 
 /** The whole prompt, in this page's language and brand. */
-export function agentPrompt({ app, project, exists, want }: PromptFacts): string {
+export function agentPrompt({ app, project, exists, want, zone }: PromptFacts): string {
   const words = brandWords();
   const cli = words.cli;
   const known = promptName(project);
@@ -63,7 +65,7 @@ export function agentPrompt({ app, project, exists, want }: PromptFacts): string
   return [
     $t("agent-prompt.text.intro"),
     "",
-    ask,
+    `${ask} ${zone && /^[A-Za-z][\w+\-/]{1,63}$/.test(zone) ? $t("agent-prompt.text.zone", { zone }) : $t("agent-prompt.text.askZone")}`,
     $t("agent-prompt.text.install", {
       install: words.install ? code(words.install) : pageUrl(base, "koder"),
       installDocs: pageUrl(base, "koder"),

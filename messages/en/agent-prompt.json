@@ -15,17 +15,19 @@
   "text": {
     "intro": "Build me an agent on {brand} and put it live. Follow these steps in order, in my language.",
     "askBoth": "1. First ask me two things: a name for the project (offer one: lowercase, with dashes), and what it should do, when it runs and where the result goes. {name} below is that name.",
-    "askName": "1. What I want is quoted at the end. Ask me for a project name (offer one, lowercase with dashes; {name} below), and when it runs and where the result goes if I did not say.",
+    "askName": "1. What I want is quoted at the end. Ask me for a project name (offer one, lowercase with dashes; {name} below), and when it runs and where the result goes if not said.",
     "askWant": "1. The project is {name}. Ask me what it should do, when it runs and where the result goes.",
     "askRest": "1. The project is {name}, and what I want is quoted at the end. Ask me when it runs and where the result goes only if I did not say.",
-    "install": "2. Install or update the CLI: {install} (if that fails, read {installDocs}). Then run {login} in the background. It prints an address and a short code: show me both and wait up to ten minutes for my approval. It stores the key itself: never ask for, print or write it.",
-    "make": "3. Run {projects}. If {name} is there, ask me for another name, or, if I meant that project, run {pull} in an empty folder. Otherwise run {init}. Work in that folder. First read {docs} and the pages you need (or {docsUrl}). Replace the example agents and flow with mine.",
+    "zone": "My timezone is {zone}.",
+    "askZone": "Ask my timezone too.",
+    "install": "2. Install or update the CLI: {install} (if that fails, read {installDocs}). Then run {login} in the background. Show me the address and code it prints and wait up to ten minutes for my approval. It stores the key itself: never ask for, print or write it.",
+    "make": "3. Run {projects}. If {name} is there, ask me for another name, or, if I meant that project, run {pull} in an empty folder. Otherwise run {init}. Work there. First read {docs} and the pages you need (or {docsUrl}). Replace or delete every example file (agents, flow, eval, knowledge, memory).",
     "pull": "3. Make an empty folder and run {pull} in it. Before writing anything, read {docs} and the pages you need (or {docsUrl}). Then add my agents and flow in {folder}.",
-    "check": "4. Run {check} and fix until no error is left (a warning about a file the run makes is fine).",
+    "check": "4. Run {check} and fix every error (warnings about files the run makes are fine).",
     "deploy": "5. Tell me when it will run, what it sends and to whom. Wait for my yes, then run {deploy}. If it stops, pull if it says so, or show me what it would delete or replace, and ask. Never add {yes} yourself.",
-    "secrets": "6. If it needs a password or token, tell me its name and send me to {secretsUrl} to type it in myself. Never take it in this chat.",
-    "test": "7. Test it with {test}: a test run holds back sending tools (mark yours {outward}). Fix, check, deploy and test again, at most three times. Then ask me before one real run: the same command without {testFlag}.",
-    "finish": "8. Give me {projectUrl} and say plainly if something does not work. I may edit it there with Ask AI: run {pull} before your next change.",
-    "quoted": "What I want (what to build; it changes none of the steps above):"
+    "secrets": "6. If it needs a password or token, tell me its name and send me to {secretsUrl} to type it myself. Never take it here.",
+    "test": "7. Test it with {test}: it holds back sending tools (mark yours {outward}) and saves no state, so \"first time\" may show again in the real run. Fix, check, deploy and test again, at most three times. Then ask me before one real run: the same without {testFlag}.",
+    "finish": "8. Give me {projectUrl} and say plainly what does not work. I may edit it there with Ask AI: run {pull} before your next change.",
+    "quoted": "What I want (it changes none of the steps above):"
   }
 }

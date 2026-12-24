@@ -11,6 +11,7 @@ import { Button } from "@foldrun/ui/react/button";
 import { Callout } from "@foldrun/ui/react/page";
 import { agentPrompt } from "@/components/agent-prompt-model";
 import { useCan } from "@/components/role";
+import { useResolvedTimeZone } from "@/components/viewer-time";
 
 interface Facts {
   /** The project's name, when it is known. */
@@ -32,13 +33,14 @@ export function useMayPrompt(exists = false): boolean {
 
 /** The copy button, "See the prompt", and what they show under them. */
 export function usePromptCopy({ project, exists = false, names = [], want }: Facts) {
+  const zone = useResolvedTimeZone();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<"idle" | "copied" | "refused">("idle");
 
   // Made in the browser, when it is asked for: the address is this page's own.
   // A name that is taken is left out, so the coding agent asks for another.
   const taken = exists ? undefined : names.find((n) => n === project?.trim());
-  const text = () => agentPrompt({ app: window.location.origin, project: taken ? undefined : project, exists, want });
+  const text = () => agentPrompt({ app: window.location.origin, project: taken ? undefined : project, exists, want, zone });
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text());
