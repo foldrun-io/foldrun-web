@@ -538,7 +538,7 @@ async function addUser(
       accountExists: users.some((u) => u.tenant === tenant),
       emailTaken: users.some((u) => u.email === normalized),
       // A name retired by a delete (no database) is never given again (FOL-574, retired-names.ts), nor one
-      // whose balance and saved card a delete left behind.
+      // that would hand its next owner the last one's money (billing nameKeepsMoney).
       nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant) || await nameKeepsMoney(tenant, t),
     });
     // A stranger's door takes one of the brand's sign-up seats, in this same write (FOL-534), unless the
