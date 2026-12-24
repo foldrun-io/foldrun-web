@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sendCloseRequestNotice, sendRestoreRequestNotice } from "../server/email.ts";
 import { expiryNotice } from "../server/key-expiry.ts";
+import { deprecationNotice } from "../server/api-deprecations.ts";
 import { switchedOffMail } from "@/platform/webhook-deliveries";
 import { reconnectUrl } from "@/platform/oauth-connections";
 import { mailFaceOf } from "@/platform/team-brand";
@@ -16,6 +17,7 @@ test("a key's label and a webhook's description stay inside their sentence, on b
     for (const base of ["https://dash.brand.test", ""]) {
       const mails = [
         { ...expiryNotice({ label: typed, prefix: "fr_", expiresAt: "2027-01-15T09:00:00Z", tenant: "acme" }, base, brand), category: "security" as const },
+        { ...deprecationNotice("acme", { route: "GET /v1/team", deprecatedAt: "2026-12-20", sunsetAt: null, link: null } as unknown as Parameters<typeof deprecationNotice>[1], { route: "GET /v1/team", requests: 3, callers: [{ credential: `key "${typed}" (fr_)`, requests: 3, lastSeen: "2026-12-23T08:00:00Z" }] } as unknown as Parameters<typeof deprecationNotice>[2], Date.parse("2026-12-24"), base, brand), category: "account" as const },
         { ...switchedOffMail({ brand, workspace: "@sub", subId: "whs_1", description: typed, origin: "https://h.example", shown: "", reason: "every delivery failed for 5 days running", base }), category: "account" as const },
       ];
       for (const m of mails) {

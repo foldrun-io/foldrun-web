@@ -21,7 +21,7 @@
 // marks make it once even if two replicas both ran). Required mail, the
 // `account` category: a thing the account relies on is about to stop.
 
-import { faNum, faWhen } from "@/lib/mail-layout";
+import { faNum, faWhen, oneLine } from "@/lib/mail-layout";
 import { teamBrand, brandDocsLink, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
@@ -71,13 +71,14 @@ export function deprecationNotice(
   const link = d.link ? brandDocsLink(d.link, brand) : null;
   const left = d.sunsetAt ? Math.ceil((Date.parse(d.sunsetAt) - now) / DAY) : null;
   const when = d.sunsetAt ? `stops answering on ${date(d.sunsetAt)}${left !== null ? ` — in ${left} day${left === 1 ? "" : "s"}` : ""}` : "will be switched off; the date is not set yet";
+  // A key's label or an app's name, typed by someone: one line, so it is never a link of its own.
   const callers = use.callers
     .slice(0, 10)
-    .map((c) => `  - ${c.credential || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
+    .map((c) => `  - ${oneLine(c.credential ?? "") || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
     .join("\n");
   if (brand === "cloudagent") {
     const off = d.sunsetAt ? `از ${faWhen(d.sunsetAt, false)} دیگر پاسخ نمی‌دهد` : "به‌زودی خاموش می‌شود و تاریخ آن هنوز معلوم نیست";
-    const by = use.callers.slice(0, 10).map((c) => `  ${c.credential || "?"} · ${faNum(c.requests)} · ${faWhen(c.lastSeen, false)}`).join("\n");
+    const by = use.callers.slice(0, 10).map((c) => `  ${oneLine(c.credential ?? "") || "?"} · ${faNum(c.requests)} · ${faWhen(c.lastSeen, false)}`).join("\n");
     return {
       subject: `API در ${BRAND_NAMES[brand]}: مسیر ${d.route} کنار گذاشته می‌شود`,
       text:

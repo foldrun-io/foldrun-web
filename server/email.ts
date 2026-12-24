@@ -19,6 +19,7 @@ import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
+import { oneLine } from "@/lib/mail-layout";
 import * as fa from "./mail-fa.ts";
 import { factorMail, inviteMail, welcomeMail, type FactorChange, type SharedMail } from "./mail-shared.ts";
 import { installOrigin } from "./auth-flows.ts";
@@ -336,7 +337,7 @@ export function sendSecurityNotice(tenant: string, to: string, said: Said | { en
   void brandOf(tenant, brand)
     .then((b) => {
       const one = typeof said === "object" ? (b === "cloudagent" ? said.fa : said.en) : said;
-      return { b, what: typeof one === "function" ? one(BRAND_NAMES[b]) : one };
+      return { b, what: oneLine(typeof one === "function" ? one(BRAND_NAMES[b]) : one) };
     })
     .then(({ b, what }) => {
       if (b === "cloudagent") {

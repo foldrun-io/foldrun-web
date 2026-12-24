@@ -26,6 +26,7 @@
 // Tokens are stored by SHA-256; refresh tokens rotate, and a rotated one used
 // again revokes the grant (OAuth 2.1 §4.3.1: someone has a copy).
 
+import { oneLine } from "@/lib/mail-layout";
 import crypto from "node:crypto";
 import path from "node:path";
 import { dataRoot } from "@/lib/paths.ts";
@@ -435,7 +436,7 @@ export async function registerClient(body: unknown): Promise<Record<string, unkn
   }
   const responseTypes = (b.response_types ?? ["code"]) as unknown;
   if (!Array.isArray(responseTypes) || responseTypes.some((r) => r !== "code")) throw new OAuthError("invalid_client_metadata", "response_types: code only");
-  const name = typeof b.client_name === "string" && b.client_name.trim() ? b.client_name.trim().slice(0, 100) : "An unnamed app";
+  const name = (typeof b.client_name === "string" && oneLine(b.client_name).slice(0, 100)) || "An unnamed app";
   const clientUri = typeof b.client_uri === "string" && /^https:\/\//.test(b.client_uri) ? b.client_uri.slice(0, 500) : undefined;
   const all = await clients.all(INSTALL);
   if (Object.keys(all).length >= MAX_CLIENTS) {
