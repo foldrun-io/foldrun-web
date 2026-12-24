@@ -157,8 +157,15 @@ export async function removeProject(tenant: string, project: string, actor: stri
   }, { ownershipChange: resuming });
 }
 
+/** The longest name a rename takes: run history keeps none past 121
+ *  characters (core history.ts), and a folder's name is at most 255 bytes. */
+const PROJECT_NAME_MAX = 120;
+
 export async function renameProject(tenant: string, project: string, to: string, actor: string, expectedId?: string, updateSettings?: () => Promise<void>) {
   if (singleWorkspace()) throw new ApiError("Cannot rename in single-project mode", 409);
+  // Said in words, before anything is locked: past 255 it was the disk's own
+  // error, a 500 (the nightly fuzz, 19 to 23 Dec 2026).
+  if (to.length > PROJECT_NAME_MAX) throw new ApiError(`a project name is at most ${PROJECT_NAME_MAX} characters`, 400);
   const [first, second] = [project, to].sort();
   const bypass = { ownershipChange: true };
   return withSourceLock(tenant, first, () => withSourceLock(tenant, second, async () => {

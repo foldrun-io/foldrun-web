@@ -1,7 +1,7 @@
 # Schemathesis hooks for quality/fuzz.sh (SCHEMATHESIS_HOOKS).
 #
 # Two routes take a .zip as their body (POST /v1/organization/skills/import and
-# POST /v1/projects/{workspace}/import, application/zip, a binary string in
+# POST /v1/projects/{project}/import, application/zip, a binary string in
 # the document). Schemathesis has no serializer for application/zip, so it
 # reported "Serialization not possible" for both and never sent them a
 # request; the fuzz counted that as an error during the run and failed
@@ -19,3 +19,7 @@ if os.path.exists("/app/hooks.py"):
     runpy.run_path("/app/hooks.py")
 
 schemathesis.serializer.alias("application/zip", "application/octet-stream")
+# The same for git's own bodies (POST /v1/git/{organization}/git-upload-pack
+# and git-receive-pack, 19 Dec 2026).
+schemathesis.serializer.alias("application/x-git-upload-pack-request", "application/octet-stream")
+schemathesis.serializer.alias("application/x-git-receive-pack-request", "application/octet-stream")
