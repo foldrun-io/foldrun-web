@@ -39,7 +39,6 @@ const NOT_IN_CLI: Record<string, string> = {
   "POST /v1/network/bytes": "`foldrun doctor`'s road test uploads to it, from src/road-probe.mjs (credential-free, timed by phase)",
   "GET /v1/signup/spots": "the sign-up page's panel reads it from a browser (places left, nothing else); `foldrun signup status` shows the same through GET /v1/signup",
   "GET /v1/signup/waitlist/estimate": "the sign-up page shows the range to a person who joined the waiting list; the mail carries their place, no CLI verb reads it",
-  "GET /v1/pricing": "the public catalogue for foldrun.io and foldrun.ir, which read it from a browser; `foldrun usage rates` shows the same figures through the account's own /v1/organization/usage/rates",
   "POST /v1/billing/partner/plans/offer": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
   "POST /v1/billing/partner/signups": CALLBACK + "foldrun.ir's signed storefront calls (a sign-up link for a customer with no account); the person opens the account on /signup",
   "POST /v1/billing/partner/plans": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
