@@ -46,9 +46,11 @@ test("a charged amount and an unsettled one are not marked", () => {
   }
 });
 
-test("the tries of a lost browser pod are marked when one is an estimate", () => {
+test("of a lost browser pod's tries, only the one that is an estimate is marked", () => {
   const tries = [{ n: 1, status: "lost", image: "slim", costUsd: 0.004, costEstimated: true }, { n: 1, status: "completed", image: "full", costUsd: 0.006 }];
-  assert.match(page(run(step("a", 0.01, { tries, status: "failed" }))), /full · completed · \$0\.0060 estimated/);
+  const said = page(run(step("a", 0.01, { tries, status: "failed" })));
+  assert.match(said, /slim · lost · \$0\.0040 estimated price → (#\d )?full · completed · \$0\.0060/);
+  assert.doesNotMatch(said, /\$0\.0060 estimated/);
 });
 
 test("the timeline's total is marked", () => {

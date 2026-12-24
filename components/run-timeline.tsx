@@ -158,7 +158,8 @@ export function RunTimeline({
 
   // The readout under the chart: what is hovered, or the run as a whole.
   let readout: string;
-  let estimated = false; // the cost in it
+  let rest = ""; // after the cost, when the cost is marked
+  let estimated = false;
   if (hover) {
     const step = run.steps[hover.step];
     const span = spans[hover.step];
@@ -173,10 +174,12 @@ export function RunTimeline({
         parts.push(usdDp(step.costUsd, 4));
         estimated = !!step.costEstimated;
       }
+      const upToCost = parts.length;
       if (tools[hover.step].length) parts.push($t("components.run-timeline.toolCall", { length: String(tools[hover.step].length), v1: tools[hover.step].length }));
       if ((step.attempts ?? 0) > 1) parts.push(`attempt ${step.attempts}`);
       if (step.skipReason) parts.push(step.skipReason);
-      readout = parts.join(" · ");
+      readout = parts.slice(0, estimated ? upToCost : undefined).join(" · ");
+      if (estimated) rest = parts.slice(upToCost).map((p) => ` · ${p}`).join("");
     }
   } else {
     const parts = [$t("components.run-timeline.nSteps", { n: run.steps.length }), fmtDur(total)];
@@ -399,7 +402,7 @@ export function RunTimeline({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-xs text-fg-muted">
-        <span className="min-w-0 flex-1 truncate tabular-nums">{readout}<EstimatedCost when={estimated} /></span>
+        <span className="min-w-0 flex-1 truncate tabular-nums">{readout}<EstimatedCost when={estimated} />{rest}</span>
         <span className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
           <Tooltip label={$t("components.run-timeline.zoomOut")}>
             <button

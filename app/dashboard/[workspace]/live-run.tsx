@@ -16,7 +16,7 @@ import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } f
 import { attemptFailure, stepFailure } from "@/lib/failure";
 import { $el, $rich, $t } from "@/i18n";
 import { OperatorPanel } from "@/components/operator-panel";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { announceDecision } from "@/components/pending-approvals";
 import type { RunRecord } from "@/lib/store";
@@ -1197,7 +1197,7 @@ export function LiveRun({
                 )}
                 {pod.tries && (
                   <span className={pod.line ? "mt-0.5 block" : "block"}>
-                    <span className="font-medium">{$t("workspace.live-run.tries")}</span> {pod.tries}<EstimatedCost when={step.tries?.some((t) => t.costEstimated)} />
+                    <span className="font-medium">{$t("workspace.live-run.tries")}</span> {pod.tries.split(" → ").map((line, n) => <Fragment key={n}>{n > 0 && " → "}{line}<EstimatedCost when={step.tries?.[n]?.costEstimated} /></Fragment>)}
                   </span>
                 )}
               </p>

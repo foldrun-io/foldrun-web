@@ -188,7 +188,7 @@ export default async function EvalsPage({
           sub={`${e.flow ? "flow" : "agent"} ${e.flow ?? e.agent ?? ""}`}
           status={last ? (last.failed === 0 && !last.error ? "live" : "error") : "idle"}
           statusLabel={last ? `${last.passed}/${last.passed + last.failed} passing` : $t("workspace.evals-page.neverRun")}
-          lines={[cases, `judge ${e.model}`, last ? $t("workspace.evals-page.lastRun", { v0: String(last.costUsd.toFixed(4)) }) : $t("workspace.evals-page.neverRun")]}
+          lines={[cases, `judge ${e.model}`, last ? <>{$t("workspace.evals-page.lastRun", { v0: String(last.costUsd.toFixed(4)) })}<EstimatedCost when={last.costEstimated} /></> : $t("workspace.evals-page.neverRun")]}
         />
       ),
     };
