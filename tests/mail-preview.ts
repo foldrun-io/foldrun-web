@@ -1,13 +1,13 @@
 // Every mail the platform sends, in the layout, with sample data, as pages to
 // look at (FOL-536). It runs the real senders with the network replaced, so
 // what it shows is what is posted. Nothing is sent.
-//   node --import ./tests/register.mjs scripts/mail-preview.ts <folder>
+//   node --import ./tests/register.mjs tests/mail-preview.ts <folder>
 import fs from "node:fs";
 import path from "node:path";
-import { previewMails } from "../tests/mail-samples.ts";
+import { previewMails } from "./mail-samples.ts";
 
 const out = process.argv[2];
-if (!out) { console.error("usage: scripts/mail-preview.ts <folder>"); process.exit(2); }
+if (!out) { console.error("usage: tests/mail-preview.ts <folder>"); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const mails = await previewMails();
