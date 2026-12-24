@@ -53,6 +53,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { cn } from "@foldrun/ui/react/cn";
 import {
   FILTERS,
+  deckLooks,
   generateFormats,
   generateSuggestion,
   fmtAge,
@@ -370,18 +371,30 @@ export function FileBrowser({
     setBusy("generate");
     try {
       const title = $t("components.file-browser.generate");
+      const looks = deckLooks(f.path, format);
+      const lookLabels: Record<string, string> = {
+        default: $t("components.file-browser.deckLooks.default"),
+        dark: $t("components.file-browser.deckLooks.dark"),
+        editorial: $t("components.file-browser.deckLooks.editorial"),
+        bold: $t("components.file-browser.deckLooks.bold"),
+      };
       const initial = generateSuggestion(f.path, format, desks.find(d => d.workspace === f.workspace)?.files ?? []);
       const value = await askName({
         title,
-        fields: [{ name: "name", label: $t("components.rename-path.name"), initial, required: true }],
+        fields: [
+          { name: "name", label: $t("components.rename-path.name"), initial, required: true },
+          ...(looks.length ? [{ name: "look", label: $t("components.file-browser.deckLook"), type: "select" as const, initial: looks[0], options: looks.map(value => ({ value, label: lookLabels[value] ?? value })) }] : []),
+        ],
         submit: $t("components.rename-path.preview"),
       });
       const name = value?.name?.trim();
       if (!name) return;
+      // The first look is what a file gets when none is asked for.
+      const template = value?.look && value.look !== looks[0] ? { template: value.look } : {};
       const post = async (options: {quote:true} | {max_usd:number}) => {
         const r = await fetch(`/v1/projects/${encodeURIComponent(f.workspace)}/storage/generate`, {
           method:"POST", headers:{...headers, "content-type":"application/json","idempotency-key":crypto.randomUUID()},
-          body: JSON.stringify({path:f.path, name, format, ...options}),
+          body: JSON.stringify({path:f.path, name, format, ...template, ...options}),
         });
         const result = await r.json();
         if (!r.ok) throw new Error(result.error?.message ?? result.error ?? r.statusText);

@@ -4,17 +4,13 @@
 // and nothing to someone who has since left the account.
 
 import type { InviteRow } from "@/platform/invites.ts";
-import { platformSend } from "./email";
+import { dashboardOf, mailLang, platformSend } from "./email";
+import { inviteResultMail } from "./mail-shared";
+import { teamBrand } from "@/platform/team-brand";
 import { audit } from "./audit";
 import { claimExpiredInvites, releaseExpiredInvite, findMember } from "./users";
 
 export type InviteOutcome = "accepted" | "declined" | "expired";
-
-const SENTENCE: Record<InviteOutcome, (who: string, account: string) => string> = {
-  accepted: (who, account) => `${who} accepted your invite and is now in the organization "${account}".`,
-  declined: (who, account) => `${who} declined your invite to the organization "${account}". Nothing was changed; invite them again if this was a mistake.`,
-  expired: (who, account) => `Your invite to ${who} for the organization "${account}" ran out after 7 days without being used. Make a new one if they still need to come in.`,
-};
 
 /** Tell the invite's maker how it ended: "sent", "nobody" when they have
  *  left the account (there is no one to tell), or "failed" when the mail
@@ -24,8 +20,10 @@ export async function tellInviter(row: Pick<InviteRow, "tenant" | "email" | "cre
   try {
     const maker = await findMember(row.tenant, { id: row.createdBy });
     if (!maker) return "nobody";
-    const who = row.email ?? "someone with the link";
-    const sent = await platformSend(row.tenant, maker.email, `Invite ${outcome}: ${who}`, `${SENTENCE[outcome](who, row.tenant)}\n`, undefined, "invites");
+    const brand = await teamBrand(row.tenant);
+    const origin = dashboardOf(brand);
+    const m = inviteResultMail(outcome, row.email ?? null, row.tenant, origin && `${origin}/dashboard/settings?tab=members`, mailLang(brand));
+    const sent = await platformSend(row.tenant, maker.email, m.subject, m.text, m.layout, "invites", undefined, brand);
     return sent.ok ? "sent" : "failed";
   } catch {
     return "failed";

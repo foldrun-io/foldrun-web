@@ -40,7 +40,8 @@ echo "== $web: typecheck"
 echo "== $web: tests"
 (cd "$out/$web" && unit_tests && FOLDRUN_RUN_ISOLATION=container FOLDRUN_DATA="$(mktemp -d)" node --import ./tests/register.mjs --experimental-test-module-mocks --test "${T[@]}")
 echo "== $web: next build"
-(cd "$out/$web" && npx next build >/dev/null)
+# The same heap the deploy builds with: its type check outgrew Node's default 2 GB.
+(cd "$out/$web" && NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=4096" npx next build >/dev/null)
 
 echo "== $web: end to end (a production server, the real HTTP surface and CLI)"
 (cd "$out/$web" && FOLDRUN_API_E2E=1 node --test --test-timeout=300000 tests/api-e2e.test.ts)

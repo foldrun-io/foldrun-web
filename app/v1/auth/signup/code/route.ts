@@ -31,10 +31,10 @@ import { sendSmsCode, smsAvailable, smsSendAllowed } from "@/server/sms";
 import { findUser, hasUsers, sessionCookieOptions, setupTokenRequired } from "@/server/users";
 import { signupModesSeated } from "@/server/signup";
 import { assertSignupAllowed } from "@/platform/signup";
-import { platformSend } from "@/server/email";
+import { mailLang, platformSend } from "@/server/email";
 import { BRAND_NAMES } from "@/platform/team-brand";
-import { CODE_MS, CODE_LIFETIME_TEXT } from "@/server/code-lifetime";
-import { signUpCodeMail } from "@/server/mail-fa";
+import { CODE_MS } from "@/server/code-lifetime";
+import { codeMail } from "@/server/mail-shared";
 import { codeGateBlocked, codeGateKey } from "@/server/code-gate";
 import { SIGNUP_MAIL_BUDGET, sendBudgetFullResponse, sendBudgetWait } from "@/server/send-budget";
 
@@ -47,11 +47,6 @@ const PER_IP = { limit: 20, windowSec: 15 * 60 };
 const INSTALL = SIGNUP_MAIL_BUDGET;
 
 /** The sign-up code mail: the code in the body only, never the subject. */
-const signupMailText = (code: string, brand: string) =>
-  `Your ${brand} sign-up code is ${code}\n\n` +
-  `It works for ${CODE_LIFETIME_TEXT}, once, in the browser where you asked for it.\n` +
-  `If you did not ask for it, ignore this email: no organization is made without it.\n`;
-
 export const inflight = new Set<Promise<unknown>>();
 function later(work: () => Promise<void>): void {
   const run = () => work().catch((err) => opsError("auth.signup_code_failed", err));
@@ -110,9 +105,8 @@ export async function POST(req: NextRequest) {
         await markContactSent("signup", issued.binding, false);
         return;
       }
-      const name = BRAND_NAMES[brand];
-      const fa = brand === "cloudagent" ? signUpCodeMail(issued.emailCode!, name) : null;
-      const mailed = await platformSend("", email, fa?.subject ?? `Your ${name} sign-up code`, fa?.text ?? signupMailText(issued.emailCode!, name), undefined, "security", undefined, brand);
+      const m = codeMail("signup", issued.emailCode!, CODE_MS, BRAND_NAMES[brand], mailLang(brand));
+      const mailed = await platformSend("", email, m.subject, m.text, m.layout, "security", undefined, brand);
       const texted = phone && !numberTaken ? await sendSmsCode(brand, phone, issued.phoneCode!) : true;
       if (!mailed.ok) opsLog("warn", "auth.signup_code_not_sent", { reason: "mail" });
       await markContactSent("signup", issued.binding, mailed.ok && texted);

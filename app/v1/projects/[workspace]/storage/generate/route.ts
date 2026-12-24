@@ -42,6 +42,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           if (/\.json$/i.test(record.path)) {
             body.spec = parseSpecJson(text);
           } else if (body.format === "svg" || (body.format === "png" && /\.svg$/i.test(record.path))) body.spec = { svg: text };
+          else if (/\.html?$/i.test(record.path) && (body.format === "pdf" || body.format === "png")) body.spec = { html: text };
           else body.markdown = text;
         } catch {
           throw new ApiError("Choose UTF-8 text or a valid JSON spec.", 400);

@@ -115,7 +115,7 @@ test("every address gets the same answer; a verified one is mailed a code (in th
   assert.equal(sent[1].to, unverified.email);
   assert.match(sent[1].text, /\/reset\?token=/);
   assert.match(sent[1].text, /not confirmed/);
-  assert.doesNotMatch(sent[1].text, /sign-in code is/);
+  assert.doesNotMatch(sent[1].text, /Enter this code/);
   assert.ok(!(await w.users.findUser(unverified.email))?.emailVerifiedAt, "asking verifies nothing");
 });
 

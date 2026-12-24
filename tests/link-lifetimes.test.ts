@@ -67,9 +67,9 @@ test("each mail says the lifetime its token really has", async () => {
   const names = mails.map((x) => x.subject);
   assert.ok(names.length >= 3, names.join("|"));
   const reset = mails.find((x) => x.subject.startsWith("Reset"))!;
-  assert.ok(reset.text.includes(`works once and for ${life.lifetimeText(tokens.RESET_TTL_MS)}:`), reset.text);
+  assert.ok(reset.text.includes(`works once and for ${life.lifetimeText(tokens.RESET_TTL_MS)}.`), reset.text);
   const unverified = mails.find((x) => x.subject.startsWith("Set your"))!;
-  assert.ok(unverified.text.includes(`works once and for ${life.lifetimeText(tokens.RESET_TTL_MS)}:`));
+  assert.ok(unverified.text.includes(`works once and for ${life.lifetimeText(tokens.RESET_TTL_MS)}.`));
   const change = mails.find((x) => /email|address/i.test(x.subject) && x.text.includes("move"))!;
   assert.ok(change, names.join("|"));
   assert.ok((change.text + change.html).includes(`works once and for ${life.lifetimeText(tokens.VERIFY_TTL_MS)}.`));

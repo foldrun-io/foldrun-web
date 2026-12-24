@@ -101,12 +101,14 @@ test("Generate skips folders for both the preferred and fallback names", () => {
 
 import { previewOf } from "../server/doc-preview.ts";
 test("Generate offers Markdown outputs for previewed text, with separate JSON and SVG choices", async () => {
-  const { generateFormats } = await import("../components/file-browser-model.ts");
+  const { deckLooks, generateFormats } = await import("../components/file-browser-model.ts");
   for (const path of ["brief.markdown", "README"]) {
     const preview = previewOf(path, Buffer.from("# Brief"));
     assert.ok(generateFormats(path, preview.kind).includes("pdf"));
   }
   assert.deepEqual(generateFormats("image.svg", "svg"), ["png", "zip"]);
+  assert.deepEqual(generateFormats("poster.html", "text"), ["png", "pdf", "zip"]);
+  assert.deepEqual([deckLooks("deck.json", "pdf").length, deckLooks("brief.md", "pptx").length, deckLooks("brief.md", "pdf").length], [4, 4, 0]);
   assert.ok(generateFormats("data.json", "text").includes("csv"));
   assert.deepEqual(generateFormats("blob", "binary"), ["zip"]);
 });
