@@ -8,7 +8,7 @@
 // two replicas do not both mail; the per-key `expiryWarnedAt` mark is what
 // makes it once even if they did.
 
-import { teamBrand, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
 import { platformMail } from "@/lib/notify";
@@ -26,7 +26,7 @@ type Send = (tenant: string, to: string, subject: string, text: string, brand?: 
 const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
   const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
-  return (await sendMail({ tenant, mail, face: null, to, subject, text, category: "security" })).ok; // branded above
+  return (await sendMail({ tenant, mail, face: mailFaceOf(brand), to, subject, text, category: "security" })).ok;
 };
 
 export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant"> & Partial<Pick<ApiKeyRecord, "a2a">>, origin = installOrigin(), brand: Brand = "foldrun") {
@@ -41,9 +41,9 @@ export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expires
     text:
       `The API key "${k.label}" (${k.prefix}…) on the organization "${k.tenant}" stops working on ${day}.\n\n` +
       `Anything that uses it — a CI job, a script, a laptop — will be refused from then on. ` +
-      `Rotate it to get a new key with the same role and projects, and keep the old one working for an hour or a day while you swap it in:\n\n` +
-      `  ${where}\n` +
-      `  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
+      `Rotate it to get a new key with the same role and projects, and keep the old one working for an hour or a day while you swap it in${origin ? "" : `, in ${where}`}.\n\n` +
+      (origin ? `Open API keys:\n${where}\n\n` : "") +
+      `Or in a terminal:\n  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
       `If nothing uses it any more, let it lapse — there is nothing to do.\n`,
   };
 }

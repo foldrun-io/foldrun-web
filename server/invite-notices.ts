@@ -5,6 +5,8 @@
 
 import type { InviteRow } from "@/platform/invites.ts";
 import { platformSend } from "./email";
+import { inviteResultMail } from "./mail-fa";
+import { teamBrand } from "@/platform/team-brand";
 import { audit } from "./audit";
 import { claimExpiredInvites, releaseExpiredInvite, findMember } from "./users";
 
@@ -25,7 +27,10 @@ export async function tellInviter(row: Pick<InviteRow, "tenant" | "email" | "cre
     const maker = await findMember(row.tenant, { id: row.createdBy });
     if (!maker) return "nobody";
     const who = row.email ?? "someone with the link";
-    const sent = await platformSend(row.tenant, maker.email, `Invite ${outcome}: ${who}`, `${SENTENCE[outcome](who, row.tenant)}\n`, undefined, "invites");
+    const brand = await teamBrand(row.tenant);
+    const m = brand === "cloudagent" ? inviteResultMail(outcome, row.email ?? null, row.tenant)
+      : { subject: `Invite ${outcome}: ${who}`, text: `${SENTENCE[outcome](who, row.tenant)}\n` };
+    const sent = await platformSend(row.tenant, maker.email, m.subject, m.text, undefined, "invites", undefined, brand);
     return sent.ok ? "sent" : "failed";
   } catch {
     return "failed";

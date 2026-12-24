@@ -81,7 +81,9 @@ function harden(res: NextResponse, req: NextRequest, nonce: string): NextRespons
   // No other site's window may hold a reference to ours, and our responses
   // are not loaded by other sites (27 Oct 2026, ZAP 90004).
   h.set("Cross-Origin-Opener-Policy", "same-origin");
-  h.set("Cross-Origin-Resource-Policy", "same-site");
+  // The marks in our mail are the exception: a webmail page shows them.
+  const mailMark = /^\/mail\/[a-z]+\.png$/.test(req.nextUrl.pathname);
+  h.set("Cross-Origin-Resource-Policy", mailMark ? "cross-origin" : "same-site");
   // This host only: includeSubDomains would bind every name under it to
   // HTTPS for a year, which a dashboard header has no business deciding.
   if (overHttps(req)) h.set("Strict-Transport-Security", "max-age=31536000");

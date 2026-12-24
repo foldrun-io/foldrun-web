@@ -15,7 +15,6 @@ export interface FaMail {
 }
 
 const life = (ms: number) => lifetimeText(ms, "fa");
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const via = (ip: string | null) => (ip ? ` (از ${ip})` : "");
 
 export function signInCodeMail(code: string, name: string): FaMail {
@@ -43,7 +42,8 @@ export function resetMail(to: string, url: string, ip: string | null, name: stri
     subject: `بازنشانی رمز عبور ${name}`,
     text:
       `کسی، احتمالاً خودتان، بازنشانی رمز عبور ${to} را خواسته است${via(ip)}.\n\n` +
-      `رمز جدید را از این پیوند بگذارید. پیوند فقط یک بار و تا ${life(RESET_TTL_MS)} کار می‌کند:\n${url}\n\n` +
+      `گذاشتن رمز جدید:\n${url}\n\n` +
+      `پیوند فقط یک بار و تا ${life(RESET_TTL_MS)} کار می‌کند.\n` +
       `اگر شما نخواسته‌اید، نادیده بگیرید: رمز شما تغییری نکرده و بدون این پیوند کسی نمی‌تواند آن را عوض کند.\n`,
   };
 }
@@ -53,7 +53,9 @@ export function unverifiedCodeMail(to: string, url: string, ip: string | null, n
     subject: `برای ورود به ${name}، رمز عبور بگذارید`,
     text:
       `کسی، احتمالاً خودتان، برای ${to} کد ورود خواسته است${via(ip)}.\n\n` +
-      `این نشانی هنوز تأیید نشده، پس کد نمی‌تواند شما را وارد کند. به‌جای آن از این پیوند رمز عبور بگذارید؛ نشانی شما هم تأیید می‌شود و بعد از آن با رمز عبور یا کد ایمیلی وارد می‌شوید. پیوند فقط یک بار و تا ${life(RESET_TTL_MS)} کار می‌کند:\n${url}\n\n` +
+      `این نشانی هنوز تأیید نشده، پس کد نمی‌تواند شما را وارد کند. به‌جای آن رمز عبور بگذارید؛ نشانی شما هم تأیید می‌شود و بعد از آن با رمز عبور یا کد ایمیلی وارد می‌شوید.\n\n` +
+      `گذاشتن رمز عبور:\n${url}\n\n` +
+      `پیوند فقط یک بار و تا ${life(RESET_TTL_MS)} کار می‌کند.\n` +
       `اگر شما نخواسته‌اید، نادیده بگیرید: چیزی تغییر نکرده و بدون این ایمیل کسی نمی‌تواند از پیوند استفاده کند.\n`,
   };
 }
@@ -68,18 +70,18 @@ export function accountCreatedMail(name: string, tenant: string, to: string, url
   const offer = amount ? `اگر برای اولین بار مالک سازمان می‌شوید، با تأیید ایمیل می‌توانید ${amount} هدیهٔ خوشامدگویی بگیرید. هر نشانی فقط یک بار این هدیه را می‌گیرد. هدیه پس از ۳۰ روز منقضی می‌شود.\n\n` : "";
   return {
     subject: `سازمان «${tenant}» شما در ${name} آماده است`,
-    text: `سازمان «${tenant}» برای ${to} در ${name} ساخته شد.\n\nبرای انتخاب رمز عبور از این پیوند استفاده کنید. پیوند یک‌بارمصرف است و ${life(RESET_TTL_MS)} اعتبار دارد.\n${url}\n\n${offer}اگر منتظر این پیام نبودید، به همین ایمیل پاسخ دهید.\n`,
+    text: `سازمان «${tenant}» برای ${to} در ${name} ساخته شد.\n\nانتخاب رمز عبور:\n${url}\n\nپیوند یک‌بارمصرف است و ${life(RESET_TTL_MS)} اعتبار دارد.\n\n${offer}اگر منتظر این پیام نبودید، به همین ایمیل پاسخ دهید.\n`,
   };
 }
 
 export function welcomeMail(name: string, tenant: string, amount: string): FaMail {
   return {
     subject: `به ${name} خوش آمدید`,
-    text: `سازمان «${tenant}» ${amount} هدیهٔ خوشامدگویی دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
+    text: `سازمان «${tenant}» هدیهٔ خوشامدگویی به ارزش ${amount} دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
   };
 }
 
-export function verifyMail(to: string, url: string, name: string, trialCredits?: number): FaMail & { lead: string; button: string; after: string } {
+export function verifyMail(to: string, url: string, name: string, trialCredits?: number): FaMail {
   const why = trialCredits
     ? `ایمیلتان را تأیید کنید تا نمایه‌تان فعال شود. ${faDigits(trialCredits)} اعتبار رایگان به سازمانتان اضافه می‌شود. نیازی به کارت نیست.`
     : `ایمیلتان را تأیید کنید تا نمایه‌تان فعال شود، اعلان اجراها را بگیرید و اگر لازم شد رمز عبورتان را بازنشانی کنید.`;
@@ -87,25 +89,49 @@ export function verifyMail(to: string, url: string, name: string, trialCredits?:
   const lifeText = `پیوند تا ${life(VERIFY_TTL_MS)} معتبر است.`;
   return {
     subject: `ایمیل خود را برای ${name} تأیید کنید`,
-    text: `تأیید کنید که ${to} مال شماست:\n${url}\n\n${why}\n\n${lifeText}\n\n${notYou}\n`,
-    lead: `تأیید کنید که <strong>${esc(to)}</strong> مال شماست.`,
-    button: "تأیید این نشانی",
-    after: `${why} ${lifeText} ${notYou}`,
+    text: `تأیید کنید که ${to} مال شماست.\n\nتأیید این نشانی:\n${url}\n\n${why} ${lifeText}\n\n${notYou}\n`,
   };
 }
 
-export function signupLinkMail(to: string, url: string, name: string): FaMail & { lead: string; button: string; after: string } {
-  const after = `برای سازمانتان نام و برای نمایه‌تان رمز عبور انتخاب کنید. پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است. اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: نمایه و سازمان با تکمیل ثبت‌نام ساخته می‌شوند.`;
+export function signupLinkMail(to: string, url: string, name: string): FaMail {
   return {
     subject: `ثبت‌نام در ${name} را کامل کنید`,
     text:
-      `درخواست ثبت‌نام در ${name} با نشانی ${to} ثبت شده است.\n\n` +
-      `از اینجا بسازید (نام و رمز عبور انتخاب کنید؛ پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است):\n${url}\n\n` +
+      `درخواست ثبت‌نام در ${name} با نشانی ${to} ثبت شده است. برای سازمانتان نام و برای نمایه‌تان رمز عبور انتخاب کنید.\n\n` +
+      `تکمیل ثبت‌نام:\n${url}\n\n` +
+      `پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است.\n` +
       `اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: نمایه و سازمان با تکمیل ثبت‌نام ساخته می‌شوند.\n`,
-    lead: `درخواست ثبت‌نام در ${name} با نشانی <strong>${esc(to)}</strong> ثبت شده است.`,
-    button: "تکمیل ثبت‌نام",
-    after,
   };
+}
+
+/** platform scope.ts describeScope's words, in Persian (project names stay). */
+const faScope = (s: string) =>
+  s === "all projects" ? "همهٔ پروژه‌ها" : s === "no projects" ? "هیچ پروژه‌ای"
+    : s.replace(/ and (\d+) more$/, (_m, n: string) => ` و ${faDigits(n)} پروژهٔ دیگر`).replace(/ and /, " و ");
+
+/** An invite to an organization: who, which one, as what. */
+export function inviteMail(name: string, tenant: string, url: string, d: { from: string; role: string; scope: string; expires: Date }): FaMail {
+  const role = ({ admin: "مدیر", editor: "ویرایشگر", viewer: "بیننده" } as Record<string, string>)[d.role] ?? d.role;
+  const until = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "long", timeZone: "Asia/Tehran" }).format(d.expires);
+  return {
+    subject: `دعوت به سازمان «${tenant}» در ${name}`,
+    text:
+      `${d.from} شما را به سازمانی در ${name} دعوت کرده است.\n\n` +
+      `سازمان: ${tenant}\nنقش: ${role}\nدسترسی: ${faScope(d.scope)}\n\n` +
+      `پذیرفتن دعوت:\n${url}\n\n` +
+      `این دعوت فقط یک بار، فقط برای همین نشانی و تا ${until} کار می‌کند.\n` +
+      `اگر منتظر آن نبودید، نادیده بگیرید؛ تا نپذیرید چیزی عوض نمی‌شود.\n`,
+  };
+}
+
+/** To the one who invited: how the invite ended. `who` is null for a link given to anyone. */
+export function inviteResultMail(outcome: "accepted" | "declined" | "expired", who: string | null, tenant: string): FaMail {
+  const person = who ?? "کسی که پیوند را داشت";
+  return {
+    accepted: { subject: `دعوت پذیرفته شد: ${person}`, text: `${person} دعوت شما را پذیرفت و اکنون عضو سازمان «${tenant}» است.\n` },
+    declined: { subject: `دعوت رد شد: ${person}`, text: `${person} دعوت شما به سازمان «${tenant}» را نپذیرفت. چیزی تغییر نکرده است؛ اگر اشتباهی رخ داده، دوباره دعوتش کنید.\n` },
+    expired: { subject: `مهلت دعوت تمام شد: ${person}`, text: `دعوت شما برای ${person} به سازمان «${tenant}» پس از ۷ روز بدون استفاده پایان یافت. اگر هنوز باید عضو شود، دعوت تازه‌ای بسازید.\n` },
+  }[outcome];
 }
 
 export function emailChangedMail(oldAddress: string, newAddress: string, name: string): FaMail {
@@ -118,15 +144,12 @@ export function emailChangedMail(oldAddress: string, newAddress: string, name: s
   };
 }
 
-export function emailChangeConfirmMail(to: string, from: string, url: string, name: string): FaMail & { lead: string; button: string; after: string } {
+export function emailChangeConfirmMail(to: string, from: string, url: string, name: string): FaMail {
   const lead = `کسی که با ${from} وارد شده می‌خواهد نشانی ورود ${name} خود را به ${to} ببرد.`;
   const after = `تا کلیک نکنید چیزی عوض نمی‌شود. پیوند فقط یک بار و تا ${life(VERIFY_TTL_MS)} کار می‌کند. اگر شما نخواسته‌اید، نادیده بگیرید.`;
   return {
     subject: `نشانی ورود جدید ${name} را تأیید کنید`,
-    text: `${lead}\n\nاز اینجا منتقل کنید:\n${url}\n\n${after}\n`,
-    lead,
-    button: "نشانی ورود من را به اینجا ببر",
-    after,
+    text: `${lead}\n\nنشانی ورود من را به اینجا ببر:\n${url}\n\n${after}\n`,
   };
 }
 

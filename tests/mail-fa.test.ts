@@ -59,10 +59,12 @@ test("the welcome mail uses the actual grant, Persian digits and the expiry", ()
   assert.doesNotMatch(mail.text, /foldrun|[0-9]/i);
 });
 
-test("the html parts are escaped and the trial credits are written in Persian digits", () => {
+test("the address is escaped in the html, and the trial credits are written in Persian digits", async () => {
+  const { mailLayout } = await import("@/lib/mail");
   const v = fa.verifyMail("<b>x</b>@b.ir", LINK, "CloudAgent", 5);
-  assert.ok(!v.lead.includes("<b>x"), "the address is escaped in the html lead");
-  assert.match(v.after, /۵ اعتبار/);
+  const { html } = mailLayout({ ...v, category: "security" }, { lang: "fa" });
+  assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;@b.ir") && !html.includes("<b>x"), "escaped by the layout");
+  assert.match(v.text, /۵ اعتبار/);
 });
 
 test("the code mails and the link mails take CloudAgent's Persian text, foldrun's stay as they were", async () => {
