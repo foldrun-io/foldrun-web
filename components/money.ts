@@ -85,7 +85,9 @@ export function moneyShortAt(usd: number, rate: number | null | undefined): stri
   const n = usdToCredits(usd, r);
   const sign = n < 0 ? "−" : "";
   const a = Math.abs(n);
-  if (a >= 10_000) return $t("components.money.kCredits", { sign: String(sign), v1: String((a / 1000).toFixed(1)) });
+  const fa = currentLocale() === "fa";
+  if (a >= 10_000) return $t("components.money.kCredits", { sign: String(sign), v1: fa ? new Intl.NumberFormat("fa-IR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(a / 1000) : (a / 1000).toFixed(1) });
+  if (fa) return $t("components.money.credits", { amount: `${sign}${new Intl.NumberFormat("fa-IR").format(a)}`, n: a });
   return $t("components.money.credits", { amount: `${sign}${String(a).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`, n: a });
 }
 
