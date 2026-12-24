@@ -8,7 +8,8 @@ import { ApiError, payerOf, refuse, refuseWith, requireCaller } from "@/server/a
 import { SharedAgentBusy, SharedAgentUnavailable, SharedClaimLost, SharedQueueFull, SharedRequestReused, SharedRevisionStale, SharedTurnNotWaiting, SharedTurnNotYours } from "@/platform/shared-agent";
 import { can } from "@/platform/permissions";
 import { finishSharedTurns, platformSharedFinisher, readSharedAgent, sharedOverview, sharedTurnOfRun, SHARED_AGENT_NAME, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
-import { findMember, readReachOf } from "@/server/users";
+import { memberName as nameOf } from "@/server/member-names";
+import { readReachOf } from "@/server/users";
 
 /** The agent a shared turn runs (platform shared-agent.ts): the project's coding agent, the one koder's cloud turns run. */
 export { SHARED_AGENT_NAME };
@@ -19,16 +20,6 @@ export { SHARED_AGENT_NAME };
  */
 export async function finishShared(tenant: string, workspace: string): Promise<void> {
   await finishSharedTurns(tenant, workspace, await platformSharedFinisher(tenant, workspace));
-}
-
-/** A member as the history names them: their name if they gave one, else their email. Never their id. */
-async function nameOf(tenant: string, id: string, cache: Map<string, string>): Promise<string> {
-  const known = cache.get(id);
-  if (known !== undefined) return known;
-  const u = id ? await findMember(tenant, { id }).catch(() => null) : null;
-  const name = u ? [u.firstName, u.lastName].filter((x) => x && String(x).trim()).join(" ").trim() || u.email : "a former member";
-  cache.set(id, name);
-  return name;
 }
 
 export type SharedTurnView = Omit<SharedTurn, "author"> & { by: string; mine: boolean };

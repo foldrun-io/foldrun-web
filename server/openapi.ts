@@ -1223,7 +1223,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // A run with no task on record cannot become an eval case (core's
   // promote refuses it; the route file shows no 409 itself: nightly fuzz).
   "* /v1/projects/{project}/runs/{runId}/promote": ["409"],
-  "* /v1/projects/{project}/sessions/{context}/messages": ["201", "409", "503"],
+  "* /v1/projects/{project}/sessions/{context}/messages": ["201", "404", "409", "503"],
   "* /v1/projects/{project}/sessions/{context}/messages/take": ["503"],
   "* /v1/projects/{project}/sessions/{context}/owner": ["403", "503"],
   "* /v1/projects/{project}/sessions/{context}/trust": ["403", "409", "503"],

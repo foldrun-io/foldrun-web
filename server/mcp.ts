@@ -449,7 +449,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "session_list",
     title: "List the project's sessions",
-    description: "The project's conversations — koder (foldrun code) sessions, local and cloud — newest first: id, turns, last agent, status. A session that has only worked on its laptop may not be listed: its status line shows its id.",
+    description: "The project's conversations — koder (foldrun code) sessions, local and cloud — newest first: `sessions` are those with turns on the platform (id, turns, last agent, status); `registered` is every koder session opened in the project, laptops too, with whose it is (`mine`: your person's).",
     inputSchema: obj({ project: WS, limit: { type: "integer", minimum: 1, maximum: 200, description: "how many, newest first (default 50)" } }, ["project"]),
     read: true,
     call: (a) => ({ route: R.sessions, method: "GET", path: `/v1/projects/${enc(s(a.project)!)}/sessions`, params: { workspace: s(a.project)! }, query: { limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined } }),
@@ -458,7 +458,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "session_send",
     title: "Message a koder session",
     description:
-      "Send one message to a conversation of the project — a koder session on a laptop or in the cloud reads it at its next turn, once its person lets it in. `from` is your return address: make one per conversation (`<agent>-<folder>-<4 random letters>`) and keep it; answers come back to it. It is an address, not proof of who you are. Do not send the same message twice.",
+      "Send one message to a conversation of the project — a koder session on a laptop or in the cloud reads it at its next turn, once its person lets it in. `from` is your return address: make one per conversation (`<agent>-<folder>-<4 random letters>`) and keep it; answers come back to it. It is an address, not proof of who you are. The answer's `delivery` says whose yes it waits for and until when; an id nobody here could read is refused and nothing is sent. Do not send the same message twice.",
     inputSchema: obj({ project: WS, to: CONV, text: str("the message, at most 4,000 characters"), from: str("your return address") }, ["project", "to", "text", "from"]),
     read: false,
     call: (a) => ({

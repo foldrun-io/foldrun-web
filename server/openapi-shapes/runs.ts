@@ -240,7 +240,18 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["text"],
     ),
-    response: obj({ ok: bool, message: SessionMessageShape }),
+    response: obj({
+      ok: bool,
+      message: SessionMessageShape,
+      delivery: obj(
+        {
+          state: { type: "string", enum: ["waiting"], description: "waiting: stored for that session, not read yet. Once a turn has it, ?sent=1 shows it with run or usedAt" },
+          for: { ...obj({ name: str("whose session it is"), you: { ...bool, description: "true when it is the caller's own" } }, ["name", "you"]), type: ["object", "null"], description: "whose yes it waits for; null: a conversation with no registered owner, read by whoever continues it" },
+          until: str("unread, it is gone after this (ISO 8601)"),
+        },
+        ["state", "for", "until"],
+      ),
+    }),
   },
   // FOL-550: the project's shared coding agent.
   "GET /v1/projects/{project}/shared-agent": {
@@ -319,6 +330,16 @@ export const SHAPES: Record<string, Shape> = {
           startedBy: { type: ["string", "null"] },
           lastSummary: { type: ["string", "null"] },
         }),
+      ),
+      registered: arr(
+        obj({
+          context: str("the session's id: where a message goes"),
+          name: { type: ["string", "null"], description: "what a person named it, else null" },
+          by: str("whose session it is"),
+          mine: { ...bool, description: "true when it is the caller's own" },
+          lastSeenAt: str("when it was last opened (ISO 8601)"),
+        }, ["context", "name", "by", "mine", "lastSeenAt"]),
+        "every koder session opened in the project, on a computer or in the cloud, the most recently opened first; empty without the platform's database",
       ),
     }),
   },
