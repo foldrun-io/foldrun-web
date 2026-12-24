@@ -1,5 +1,5 @@
 import { pendingMoves, moveStatus, saveMove, type MoveNotice, type MoveOffer } from "@/platform/project-move-offers";
-import { BRAND_NAMES, installMailFor, teamBrand } from "@/platform/team-brand";
+import { BRAND_NAMES, installMailFor, mailFaceOf, teamBrand } from "@/platform/team-brand";
 import { sendMail } from "@/lib/mail";
 import { audit } from "@/server/audit";
 import { brandOrigin } from "@/server/brand";
@@ -82,8 +82,8 @@ async function mailNotice(move: MoveOffer, notice: MoveNotice) {
   for (const to of new Set(addresses)) {
     const dedup = notice.action === "ambiguous" ? [brand, to, Math.floor(notice.at / 86_400_000)] : [move.id, notice.event, to];
     const result = await sendMail({
-      tenant: move.source, to, mail, subject, text: link ? `${body}\n\n${link}\n` : `${body}\n`,
-      category: "invites", platformAllowance: "project-moves", face: null,
+      tenant: move.source, to, mail, subject, text: link ? `${body}\n\n${locale === "fa" ? "رفتن به صندوق ورودی" : "Open Inbox"}:\n${link}\n` : `${body}\n`,
+      category: "invites", platformAllowance: "project-moves", face: mailFaceOf(brand),
       idempotency: { key: `project-move-${sessionMac(JSON.stringify(dedup))}`, createdAt: notice.at },
     });
     if (!result.ok) return false;

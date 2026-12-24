@@ -106,7 +106,7 @@ test("the mailed link confirms the address at sign-up and no confirmation mail f
   await new Promise((r) => setTimeout(r, 50));
   assert.ok((await findUser("mailed@ans.test"))?.emailVerifiedAt, "confirmed by the link");
   assert.equal(mails.slice(before).some((m) => m.to === "mailed@ans.test"), false, "no second mail to the new person");
-  assert.ok(mails.slice(before).some((m) => m.to === "boss@ans.test" && /accepted/.test(m.subject)), "the inviter is told");
+  assert.ok(mails.slice(before).some((m) => m.to === "boss@ans.test" && /joined the organization/.test(m.subject)), "the inviter is told");
   assert.equal(row(a.id).usedBy !== null, true);
 
   const b = await invite("copied@ans.test");
@@ -175,7 +175,7 @@ test("join by id: the invited person becomes a member, their own account kept, a
   assert.equal(r.status, 200, await r.clone().text());
   assert.deepEqual(await json(r), { ok: true, joined: true, organization: "ans-co", role: "viewer", projects: null });
   assert.deepEqual((await accountsOf(ana.id)).map((a) => [a.tenant, a.role]), [["ana-home", "owner"], ["ans-co", "viewer"]]);
-  assert.ok(mails.slice(from).some((m) => m.to === "boss@ans.test" && /accepted/.test(m.subject)));
+  assert.ok(mails.slice(from).some((m) => m.to === "boss@ans.test" && /joined the organization/.test(m.subject)));
   assert.ok(await findMember("ans-co", { id: ana.id }));
 });
 

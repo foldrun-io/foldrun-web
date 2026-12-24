@@ -20,6 +20,8 @@ export const V1_MODEL_ROUTES: readonly string[] = [
   "/v1/browse",
   "/v1/review",
   "/v1/docs",
+  // One file made and sent back (24 Dec 2026): Claude Code's /slides and /design.
+  "/v1/generate",
   // code_run's (FOL-303): a command in a sandbox of its own; GET /v1/code/{id} under the prefix below.
   "/v1/code",
 ];
@@ -29,7 +31,7 @@ export const V1_MODEL_ROUTES: readonly string[] = [
 //  `/v1/foldrun` stays here after its routes moved to flat names (FOL-518,
 //  29 Nov 2026: no platform name in an API path), so nginx answers an old
 //  caller with where the route went, never this app.
-export const V1_GATEWAY_PREFIXES: readonly string[] = ["/v1/messages", "/v1/models", "/v1/usage", "/v1/transcribe", "/v1/browse", "/v1/review", "/v1/docs", "/v1/code", "/v1/foldrun"];
+export const V1_GATEWAY_PREFIXES: readonly string[] = ["/v1/messages", "/v1/models", "/v1/usage", "/v1/transcribe", "/v1/browse", "/v1/review", "/v1/docs", "/v1/generate", "/v1/code", "/v1/foldrun"];
 
 /** The gateway's direct tool routes on the API host (FOL-520), by method AND path: nginx sends exactly these to the
  *  gateway (its `$fr_tool_upstream` map) and every other method or path under the same names to this app — so

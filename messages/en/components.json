@@ -680,6 +680,13 @@
     "empty": "(empty)",
     "event": "{length} event{length, plural, one {} other {s}}",
     "generate": "Generate",
+    "deckLook": "Look",
+    "deckLooks": {
+      "default": "Default",
+      "dark": "Dark",
+      "editorial": "Editorial",
+      "bold": "Bold"
+    },
     "generateQuote": "Create {name} for USD {usd}?",
     "extractText": "Extract text",
     "extracting": "Extracting…",
@@ -2293,6 +2300,9 @@
     "copyDiffers": "Differs from the gallery",
     "about": {
       "modern-website": "Build a modern, high-end website or web app: Astro or Next.js, design, motion and launch checks",
+      "slides": "Slide decks as editable PowerPoint files and PDFs: story, layouts, charts, tables, pictures and speaker notes",
+      "design": "One finished page as a picture or a PDF: posters, social posts, menus, cards and certificates",
+      "whiteboard": "An idea as one clear diagram: processes, architectures, timelines, org charts and mind maps",
       "motion-video": "Motion graphics and short videos as React code with Remotion, in Persian or English",
       "cloudhost-deploy": "Deploy a website or app to cloudhost through its MCP tools, previews first",
       "xlsx": "Make or edit Excel spreadsheets with live formulas, formats and styled tables",

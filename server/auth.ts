@@ -54,6 +54,7 @@ import {
 import { cachedKeyByHash, noteKeyTouch } from "@/platform/key-cache.ts";
 import { enforcedLimits, assertCountRoom } from "@/platform/plan-limits.ts";
 import { routedPath } from "./legacy-routes.ts";
+import { oneLine } from "@/lib/mail-layout";
 
 export type { A2aGrant, GatewayGrant } from "@/platform/api-keys-db.ts";
 
@@ -307,7 +308,7 @@ export async function createApiKey(
     id: crypto.randomBytes(6).toString("hex"),
     hash: hash(key),
     prefix: key.slice(0, 12),
-    label: label || "unnamed",
+    label: oneLine(label ?? "") || "unnamed",
     tenant,
     createdAt: new Date().toISOString(),
     ...(createdBy ? { createdBy } : {}),

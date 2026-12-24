@@ -21,7 +21,8 @@
 // marks make it once even if two replicas both ran). Required mail, the
 // `account` category: a thing the account relies on is about to stop.
 
-import { teamBrand, brandDocsLink, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { faNum, faWhen, oneLine } from "@/lib/mail-layout";
+import { teamBrand, brandDocsLink, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
 import { opsError } from "@/lib/ops-log.ts";
@@ -44,7 +45,7 @@ type Send = (tenant: string, to: string, subject: string, text: string, brand?: 
 const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
   const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
-  return (await sendMail({ tenant, mail, face: null, to, subject, text, category: "account" })).ok; // branded above
+  return (await sendMail({ tenant, mail, face: mailFaceOf(brand), to, subject, text, category: "account" })).ok;
 };
 
 const DAY = 86_400_000;
@@ -70,18 +71,33 @@ export function deprecationNotice(
   const link = d.link ? brandDocsLink(d.link, brand) : null;
   const left = d.sunsetAt ? Math.ceil((Date.parse(d.sunsetAt) - now) / DAY) : null;
   const when = d.sunsetAt ? `stops answering on ${date(d.sunsetAt)}${left !== null ? ` — in ${left} day${left === 1 ? "" : "s"}` : ""}` : "will be switched off; the date is not set yet";
+  // A key's label or an app's name, typed by someone: one line, so it is never a link of its own.
   const callers = use.callers
     .slice(0, 10)
-    .map((c) => `  - ${c.credential || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
+    .map((c) => `  - ${oneLine(c.credential ?? "") || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
     .join("\n");
+  if (brand === "cloudagent") {
+    const off = d.sunsetAt ? `از ${faWhen(d.sunsetAt, false)} دیگر پاسخ نمی‌دهد` : "به‌زودی خاموش می‌شود و تاریخ آن هنوز معلوم نیست";
+    const by = use.callers.slice(0, 10).map((c) => `  ${oneLine(c.credential ?? "") || "?"} · ${faNum(c.requests)} · ${faWhen(c.lastSeen, false)}`).join("\n");
+    return {
+      subject: `API در ${BRAND_NAMES[brand]}: مسیر ${d.route} کنار گذاشته می‌شود`,
+      text:
+        `سازمان «${tenant}» هنوز از ${d.route} استفاده می‌کند. این مسیر منسوخ شده است و ${off}.\n\n` +
+        `در ۳۰ روز گذشته ${faNum(use.requests)} بار فراخوانی شده است. کلید، تعداد و آخرین فراخوانی:\n\n${by}\n\n` +
+        (link ? `جایگزین آن: ${link}\n\n` : "") +
+        (origin ? `دیدن مصرف API:\n${origin}/dashboard/settings?tab=api#api\n\n` : "") +
+        `در ترمینال:\n\n  ${brandFacts(brand).cli} api version\n\n` +
+        `وقتی دیگر چیزی از آن استفاده نکند، این هشدارها هم تمام می‌شود.\n`,
+    };
+  }
   return {
     subject: d.sunsetAt ? `${BRAND_NAMES[brand]} API: ${d.route} stops working ${date(d.sunsetAt)}` : `${BRAND_NAMES[brand]} API: ${d.route} is deprecated`,
     text:
       `The organization "${tenant}" still calls ${d.route}, which was deprecated on ${date(d.deprecatedAt)} and ${when}.\n\n` +
       `In the last 30 days it was called ${use.requests} time${use.requests === 1 ? "" : "s"}, by:\n${callers}\n\n` +
       (link ? `What replaces it: ${link}\n\n` : "") +
-      `Every response from it carries Deprecation and Sunset headers. Your use of the API, and of this route, is in\n` +
-      `  ${origin ? `${origin}/dashboard/settings?tab=api#api` : "API keys → API, on the dashboard"}\n` +
+      (origin ? `See your use of the API: ${origin}/dashboard/settings?tab=api#api\n\n` : "") +
+      `Every response from it carries Deprecation and Sunset headers. Your use of the API, and of this route, is in API keys → API on the dashboard, or in a terminal:\n` +
       `  ${brandFacts(brand).cli} api version\n\n` +
       `Once nothing calls it, there is nothing more to do; these warnings stop.\n`,
   };

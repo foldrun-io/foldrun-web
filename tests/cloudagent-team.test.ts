@@ -163,7 +163,7 @@ test("a notice on a timer speaks for the team: a CloudAgent key's warning", () =
   on();
   const k = { label: "ci", prefix: "fr_abc", expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), tenant: "ca-team" };
   const n = expiryNotice(k, CLOUDAGENT, "cloudagent");
-  assert.match(n.subject, /^Your CloudAgent API key "ci"/);
+  assert.match(n.subject, /کلید API با نام «ci» در CloudAgent/);
   assert.ok(n.text.includes(`${CLOUDAGENT}/dashboard/settings`));
   assert.deepEqual(expiryNotice(k, FOLDRUN), expiryNotice(k, FOLDRUN, "foldrun"), "foldrun's is what it was");
   assert.match(expiryNotice(k, FOLDRUN).subject, /^Your foldrun API key/);

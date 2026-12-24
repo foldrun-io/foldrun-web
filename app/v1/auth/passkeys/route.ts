@@ -13,11 +13,11 @@ import { mustConfirm, unconfirmedError } from "@/server/email-confirmed";
 import { audit } from "@/server/audit";
 import { errorResponse, refuse, refuseWith, sessionUser } from "@/server/api";
 import { jsonObject } from "@/server/body";
-import { clientIp, refuseWhenLimited } from "@/server/limits";
+import { refuseWhenLimited } from "@/server/limits";
 import { finishRegistration, freshEnough, passkeyView, PasskeyRefused, REAUTH, relyingParty } from "@/server/passkeys";
 import { passkeysOf, type Passkey } from "@/platform/passkeys";
 import { SESSION_COOKIE } from "@/server/users";
-import { sendSecurityNotice } from "@/server/email";
+import { sendFactorNotice } from "@/server/email";
 import { pageBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest) {
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       throw e;
     }
     await audit("passkey.added", { actor: me.email, tenant: me.tenant, subject: made.id, detail: { name: made.name } });
-    sendSecurityNotice(me.tenant, me.email, { en: "a passkey was added to your sign-in", fa: "یک کلید عبور به ورود شما اضافه شد" }, clientIp(req), pageBrand(req));
+    sendFactorNotice(me.tenant, me.email, { factor: "passkey", change: "added", name: made.name }, pageBrand(req));
     return NextResponse.json({ passkey: passkeyView(made, relyingParty(req).rpId) }, { status: 201 });
   } catch (err) {
     return errorResponse(err);

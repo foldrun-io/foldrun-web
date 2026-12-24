@@ -119,6 +119,7 @@ export const Run = obj({
   startedAt: str(), finishedAt: str(), test: bool,
   verdict: { type: ["string", "null"], description: "GOOD | QUIET | BLOCKED | BAD, the word the run's summary leads with; null for none" },
   costUsd: { type: "number", description: "the run's token cost at the models' list prices, its agents' costUsd summed — the same in the runs list, the run's own answer and its wait verdict; not the bill (chargedUsd)" },
+  costEstimated: CostEstimated,
   outcome: str("in the runs list, the run's own answer and its wait verdict: running | queued | waiting | good | done | quiet | blocked | bad | failed | stopped — the one outcome every surface shows"),
   failure: { ...Failure, type: ["object", "null"], description: "why it failed (FOL-124) — in the runs list and on one run; null when it did not" },
   chargedUsd: { type: ["number", "null"], description: "in the runs list: what the organization was charged for the run, in USD (one credit is one cent); null until the ledger settles it (its own line and every model call it made). With plan credit included; costUsd is the token cost at the model's list price" },

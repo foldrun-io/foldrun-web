@@ -1,4 +1,4 @@
-import { generateName } from "@/lib/generate-input";
+import { GENERATE_TEMPLATES, generateName } from "@/lib/generate-input";
 import { $t, localizedList } from "@/i18n";
 // The storage browser's rules, apart from React: what kind a file is, how
 // old, where it came from, whether it is shared, and what a search keeps.
@@ -194,9 +194,16 @@ export function generateSuggestion(source: string, format: string, files: Browse
   return name;
 }
 
+/** The looks a deck may have; none for what is not a deck. A JSON file may be a deck in any of its three formats. */
+export function deckLooks(path: string, format: string): readonly string[] {
+  return format === "pptx" || (/\.json$/i.test(path) && ["pdf", "png"].includes(format)) ? GENERATE_TEMPLATES : [];
+}
+
 export function generateFormats(path: string, previewKind?: ServerPreview["kind"]) {
   if (/\.json$/i.test(path)) return ["txt", "md", "csv", "json", "docx", "pptx", "xlsx", "pdf", "svg", "png", "zip"];
   if (/\.svg$/i.test(path)) return ["png", "zip"];
+  // A page is drawn as it looks, by a browser.
+  if (/\.html?$/i.test(path)) return ["png", "pdf", "zip"];
   if (previewKind === "text" || /\.(md|txt)$/i.test(path)) return ["txt", "md", "docx", "pptx", "pdf", "png", "zip"];
   return ["zip"];
 }

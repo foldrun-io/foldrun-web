@@ -424,7 +424,7 @@ export const SHAPES: Record<string, Shape> = {
     response: Preview,
   },
   "POST /v1/projects/{project}/storage/generate": {
-    body: obj({format:str("txt md json csv zip docx pptx xlsx pdf svg png"),name:str("New filename including extension"),template:str("Office only, default"),
+    body: obj({format:str("txt md json csv zip docx pptx xlsx pdf svg png"),name:str("New filename including extension"),template:str("A deck: default | dark | editorial | bold; Word and Excel: default"),
       path:str("Source in storage"),markdown:str(),spec:{description:"JSON spec for the selected format"},files:arr(obj({name:str(),base64:str()},["name","base64"])),
       quote:bool,max_usd:num},["format"]),
     response: obj({name:str(),wrote:str(),size:int,usd:num},["usd"]),
