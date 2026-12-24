@@ -25,6 +25,10 @@
 # none", session messages). That is the route working; it is counted and
 # shown, not failed.
 #
+# And a third: 431 to a request whose address or headers are over Node's own
+# limit (16 KB). Node's HTTP server answers it, with no body, before any
+# foldrun code runs. A 431 that carries a foldrun error is still a failure.
+#
 #   bash quality/stack.sh up && bash quality/fuzz.sh [max-examples]
 set -euo pipefail
 QUALITY_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -55,7 +59,9 @@ if "SUMMARY" not in log:
     print(log[-3000:]); sys.exit("fuzz: Schemathesis did not finish")
 FORBIDDEN = {"TRACE", "TRACK", "CONNECT"}
 NO_DATABASE = re.compile(r"\n\[503\][^\n]*\n\s*`[^`]*this install has none")
+TOO_LARGE = re.compile(r"\n\[431\][^\n]*\n(?:\s*\n)*\s*(?:<EMPTY>|Reproduce with|$)")
 server, undocumented, forbidden, nodb = collections.Counter(), collections.Counter(), 0, collections.Counter()
+too_large = 0
 for case in re.split(r"\n\d+\. Test Case ID: \w+\n", log):
     cu = re.search(r"curl -X (\w+)[^\n]*?'?(http://[^ '\n]+)", case)
     where = (cu.group(1) + " " + re.sub(r"\?.*", "", cu.group(2).split("/", 3)[-1])) if cu else "?"
@@ -64,6 +70,7 @@ for case in re.split(r"\n\d+\. Test Case ID: \w+\n", log):
         elif NO_DATABASE.search(case): nodb[where] += 1
         else: server[where] += 1
     for got, doc in re.findall(r"Received: (\d+)\n\s+Documented: ([^\n]+)", case):
+        if got == "431" and TOO_LARGE.search(case): too_large += 1; continue
         undocumented[f"{where} → {got} (documented {doc})"] += 1
 # Every failure kind in the summary must be explained: ST101 (server error)
 # only by the forbidden methods, ST103 (undocumented status) never, and any
@@ -74,7 +81,7 @@ other = {k: n for k, n in kinds.items() if k not in ("ST101", "ST103")}
 placed = forbidden + sum(nodb.values()) + sum(server.values())
 if kinds.get("ST101", 0) > placed:
     server["(server errors the per-case parse could not place)"] += kinds["ST101"] - placed
-if kinds.get("ST103", 0) and not undocumented:
+if kinds.get("ST103", 0) and not undocumented and not too_large:
     undocumented["(undocumented statuses the per-case parse could not place)"] = kinds["ST103"]
 # The summary's "Errors:" block names each kind (e.g. "Serialization not
 # possible: 2"); shown here so the job log says which, not only the file.
@@ -85,6 +92,7 @@ ops = re.search(r"Tested: (\d+)", log)
 cases = re.search(r"(\d+) generated", log)
 print(f"fuzz: {ops.group(1) if ops else '?'} operations, {cases.group(1) if cases else '?'} requests; "
       f"{forbidden} answered 500 to a Fetch-forbidden method (Next.js, accepted)")
+if too_large: print(f"TOO LARGE ×{too_large}  answered 431 by Node itself, no body (accepted)")
 for k, n in nodb.most_common(): print(f"NO DATABASE ×{n}  /{k} (503, this stack has none: accepted)")
 for k, n in server.most_common(): print(f"SERVER ERROR ×{n}  /{k}")
 for k, n in undocumented.most_common(): print(f"UNDOCUMENTED ×{n}  /{k}")

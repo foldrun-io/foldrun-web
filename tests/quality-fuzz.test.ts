@@ -8,6 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -60,4 +61,41 @@ test("the fuzz can send every body type the document names", () => {
   const own = /^(application\/(.+\+)?json|application\/octet-stream|application\/x-www-form-urlencoded|multipart\/form-data|text\/.+|application\/(.+\+)?xml|application\/(x-)?yaml|\*\/\*)$/;
   const types = new Set(Object.values(paths).flatMap((ops) => Object.values(ops).flatMap((op) => Object.keys(op.requestBody?.content ?? {}))));
   assert.deepEqual([...types].filter((t) => !own.test(t) && !aliased.includes(t)), []);
+});
+
+test("a 431 Node answers itself is counted, one with a body is a failure", () => {
+  const parse = sh.match(/^python3 - "\$log" <<'PY'\n([\s\S]*?)\nPY$/m)?.[1];
+  assert.ok(parse, "fuzz.sh reads its log with python");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-fuzz-431-"));
+  const run = (body: string) => {
+    fs.writeFileSync(path.join(dir, "fuzz.log"), `=== FAILURES ===
+1. Test Case ID: 9a9yt6
+
+- ST103 Undocumented status code
+
+    Received: 431
+    Documented: 200, 400
+
+[431] Request Header Fields Too Large:
+
+    ${body}
+
+Reproduce with:
+
+    curl -X GET 'http://127.0.0.1:3900/v1/files?ids=x'
+
+=== SUMMARY ===
+  Tested: 1
+  ❌ ST103 Undocumented status code: 1
+  1 generated
+`);
+    return spawnSync("python3", ["-", path.join(dir, "fuzz.log")], { input: parse, encoding: "utf8" });
+  };
+  const own = run("<EMPTY>");
+  assert.equal(own.status, 0, own.stdout + own.stderr);
+  assert.match(own.stdout, /TOO LARGE ×1/);
+  const ours = run('`{"type":"error"}`');
+  assert.equal(ours.status, 1, ours.stdout + ours.stderr);
+  assert.match(ours.stdout, /UNDOCUMENTED ×1 .*431/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
