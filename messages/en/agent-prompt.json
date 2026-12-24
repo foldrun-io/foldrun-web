@@ -21,7 +21,7 @@
     "zone": "My timezone is {zone}.",
     "askZone": "Ask my timezone too.",
     "install": "2. Install or update the CLI: {install} (if that fails, read {installDocs}). Then run {login} in the background. Show me the address and code it prints and wait up to ten minutes for my approval. It stores the key itself: never ask for, print or write it.",
-    "make": "3. Run {projects}. If {name} is there, ask me for another name, or, if I meant that project, run {pull} in an empty folder. Otherwise run {init}. Work there. First read {docs} and the pages you need (or {docsUrl}). Replace or delete every example file (agents, flow, eval, knowledge, memory).",
+    "make": "3. Run {projects}. If {name} is there, ask me for another name, or, if I meant it, run {pull} in an empty folder. Otherwise run {init}, then replace or delete its example files (agents, flow, eval, knowledge, memory) and rewrite both `AGENTS.md`. There, first read {docs} and needed pages (or {docsUrl}).",
     "pull": "3. Make an empty folder and run {pull} in it. Before writing anything, read {docs} and the pages you need (or {docsUrl}). Then add my agents and flow in {folder}.",
     "check": "4. Run {check} and fix every error (warnings about files the run makes are fine).",
     "deploy": "5. Tell me when it will run, what it sends and to whom. Wait for my yes, then run {deploy}. If it stops, pull if it says so, or show me what it would delete or replace, and ask. Never add {yes} yourself.",
