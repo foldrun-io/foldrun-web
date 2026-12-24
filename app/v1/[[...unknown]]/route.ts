@@ -10,11 +10,17 @@
 
 import { NextRequest } from "next/server";
 import { ApiError, errorResponse } from "@/server/api";
+import { unservedSdkRoute } from "@/platform/gateway-boundary";
 
 export const dynamic = "force-dynamic";
 
 function noSuchRoute(req: NextRequest) {
-  const res = errorResponse(new ApiError(`no route ${req.method} ${req.nextUrl.pathname} — the routes are listed at /v1/openapi.json`, 404));
+  // An Anthropic SDK route foldrun does not serve: what to use instead (FOL-510).
+  const unserved = unservedSdkRoute(req.nextUrl.pathname);
+  const res = unserved
+    ? errorResponse(Object.assign(new ApiError(unserved, 404), { code: "route_not_offered" }))
+    : errorResponse(new ApiError(`no route ${req.method} ${req.nextUrl.pathname} — the routes are listed at /v1/openapi.json`, 404));
+  if (unserved) res.headers.set("x-should-retry", "false");
   // Its body is in the caller's shape and its id the request's: no cache
   // may hand it to another caller (Codex).
   res.headers.set("cache-control", "no-store");
