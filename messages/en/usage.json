@@ -216,8 +216,10 @@
     "creditsAWeek": "Most in a week",
     "claudePrice": "Claude's price",
     "claudeListOver": "list price ÷ {discount}",
-    "yourPrice": "Your price",
-    "yourPriceNote": "Your price is what Claude costs from your subscription credits: Anthropic's list price divided by {discount}. From top-ups, and in fast mode, it is the price beside it.",
-    "yourPriceInOut": "{input} in · {output} out"
+    "yourInput1m": "Your input / 1M",
+    "yourOutput1m": "Your output / 1M",
+    "extractPage": "Extract text: a page",
+    "extractScannedPage": "Extract text: a scanned page",
+    "yourPriceNote": "Your price is what Claude costs from your subscription credits: Anthropic's list price divided by {discount}. From top-ups, and in fast mode, you pay the standard price in this list."
   }
 }
