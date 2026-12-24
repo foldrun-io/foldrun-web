@@ -30,7 +30,7 @@ import { withModelEnv } from "@/lib/model-env";
 import { recordRunCost } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
 import { requireCloudCredits } from "@/platform/entitlement";
-import { draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
+import { assertMeteredSupply, draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
 
 export { draftModelEnv, mergedIssues, type DraftFile, type DraftIssue };
 
@@ -310,6 +310,7 @@ export function validateDraft(
 
 const modelCompleter: Completer = async ({ system, prompt, maxOutputTokens, tenant, workspace }) => {
   const m = draftModelEnv(tenant, workspace);
+  await assertMeteredSupply(tenant, m.supply);
   let text = "";
   let costUsd = 0;
   // Through the step's translator when the provider speaks Chat Completions
