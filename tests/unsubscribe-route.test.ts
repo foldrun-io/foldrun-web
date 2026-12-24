@@ -45,7 +45,8 @@ test("the confirmation page's form is sent back to the page, done", async () => 
 test("a missing, forged or expired token changes nothing", async () => {
   assert.equal((await post(null)).status, 400);
   const good = unsubscribeToken({ tenant: "acme", email: "x@example.test", category: "approvals", workspace: "desk" });
-  assert.equal((await post(good.slice(0, -2) + "zz")).status, 401);
+  // Always another ending: a real signature ends in "zz" once in 4,096 runs.
+  assert.equal((await post(good.slice(0, -2) + (good.endsWith("zz") ? "aa" : "zz"))).status, 401);
   const old = unsubscribeToken({ tenant: "acme", email: "x@example.test", category: "approvals", workspace: "desk", expiresAt: Date.now() - 1 });
   const res = await post(old);
   assert.equal(res.status, 410);
