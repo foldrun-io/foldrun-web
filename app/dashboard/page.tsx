@@ -73,7 +73,7 @@ export default async function Dashboard({
   const runs = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace));
   // The balance and its alert are billing's to word (billing-notices.ts);
   // without billing there are none.
-  const wallet = platform.edition() === "hosted" ? await walletNotice(tenant, tenant !== "default" ? `tenant=${tenant}` : "") : null;
+  const wallet = platform.edition() === "hosted" ? await walletNotice(tenant, tenant !== "default" ? `tenant=${tenant}` : "", scope === null) : null;
 
   const nearCap: { workspace: string; spent: number; budget: number; label: string }[] = [];
   for (const w of workspaces) {
