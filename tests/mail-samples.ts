@@ -5,6 +5,13 @@ import { switchedOffMail } from "@/platform/webhook-deliveries";
 import { flowMailText } from "@/platform/failure-mail";
 import { mailFaceOf, BRANDS, type Brand } from "@/platform/team-brand";
 import { sendMail, type MailCategory } from "@/lib/mail";
+import { sendPlainNotification, sendRunNotification } from "@/lib/notify";
+import { evaluateAlerts } from "@/lib/alerts";
+import { platform } from "@/lib/platform";
+import type { RunRecord } from "@/lib/store";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import type { SharedMail } from "@/server/mail-shared";
 
@@ -25,6 +32,17 @@ export async function previewMails(): Promise<PreviewMail[]> {
   const { joinedMail, inviteMail } = await import("@/server/waitlist");
   const got: PreviewMail[] = [];
   const real = globalThis.fetch;
+  // A project of its own, whose notify: is an address: what a run and an alert send.
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-mails-")), before = { data: process.env.FOLDRUN_DATA, face: platform.mailFace };
+  process.env.FOLDRUN_DATA = data;
+  fs.mkdirSync(path.join(data, "acme/workspaces/shop"), { recursive: true });
+  fs.writeFileSync(path.join(data, "acme/workspaces/shop/AGENTS.md"), "---\nname: shop\nnotify:\n  email: sara@example.com\n  events: [failed, completed, awaiting-approval]\n---\n");
+  const run = (status: RunRecord["status"]) => ({
+    id: "run-7f3a", flow: "daily-report", status, startedAt: "2026-12-24T05:30:00.000Z", finishedAt: status === "awaiting-approval" ? null : "2026-12-24T05:34:00.000Z",
+    ...(status === "completed" ? { summary: "3 new orders" } : {}),
+    steps: [{ agent: "writer", instruction: "draft", group: 1, optional: false, attempts: 1, status: status === "completed" ? "completed" : status === "failed" ? "failed" : "awaiting-approval", events: [], result: null, costUsd: 0.12 }],
+  }) as unknown as RunRecord;
+  const sentOne = async (p: Promise<boolean>) => ({ ok: await p, error: "not sent" });
   try {
     for (const brand of BRANDS) {
       const ca = brand === "cloudagent", name = ca ? "CloudAgent" : "foldrun";
@@ -33,6 +51,8 @@ export async function previewMails(): Promise<PreviewMail[]> {
       const to = "sara@example.com", org = "acme", soon = new Date("2027-01-15T09:00:00Z");
       const cred = { key: "re_preview", from: ca ? "CloudAgent <no-reply@cloudagent.ir>" : "foldrun <hello@foldrun.io>" };
       const post = (category: MailCategory, m: { subject: string; text: string } & Partial<SharedMail["layout"]>, workspace?: string) => sendMail({ tenant: org, mail: cred, face: mailFaceOf(brand), to, category, workspace, ...m });
+      platform.mailFace = async () => mailFaceOf(brand);
+      const [alert] = evaluateAlerts({ failureRate: 0.5, minRuns: 2 } as Parameters<typeof evaluateAlerts>[0], { outcomes: ["failed", "failed", "good"], chargedUsd: 0, live: [] }, "shop", Date.now());
       const locale = ca ? "fa" as const : "en" as const;
       const family = (category: MailCategory, m: SharedMail) => post(category, { subject: m.subject, text: m.text, ...m.layout });
       const all: Record<string, () => Promise<unknown>> = {
@@ -60,20 +80,26 @@ If this was you, there is nothing to do.
         "account.webhook_off": () => post("account", switchedOffMail({ brand, workspace: "shop", subId: null, description: null, origin: "https://hooks.example.com", shown: "https://hooks.example.com/…", reason: "every delivery failed for 5 days running", base: origin })),
         "run.failed": () => post("run-alerts", flowMailText(brand, { about: "failed", flow: "daily-report", workspace: "shop", agent: "writer", kind: "timeout", link: `${origin}/dashboard/shop/runs/run-1` }), "shop"),
         "run.secrets": () => post("run-alerts", flowMailText(brand, { about: "secrets", flow: "daily-report", workspace: "shop", missing: ["CRM_TOKEN", "SHEET_ID"], link: `${origin}/dashboard/shop/settings` }), "shop"),
+        "run.approval": () => sentOne(sendRunNotification(org, "shop", run("awaiting-approval"))),
+        "run.finished": () => sentOne(sendRunNotification(org, "shop", run("completed"))),
+        "run.alert": () => sentOne(sendPlainNotification(org, "shop", { event: "alert", headline: alert.headline, detail: alert.detail, fa: alert.fa })),
       };
       for (const [id, send] of Object.entries(all)) {
-        const before = got.length;
+        const had = got.length;
         globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
           const b = JSON.parse(String(init?.body));
           got.push({ brand, id, subject: b.subject, html: b.html, text: b.text });
           return new Response("{}", { status: 200 });
         }) as typeof fetch;
         const r = (await send()) as { ok: boolean; error?: string };
-        if (!r.ok || got.length !== before + 1) throw new Error(`${brand} ${id}: ${r.error ?? "not posted"}`);
+        if (!r.ok || got.length !== had + 1) throw new Error(`${brand} ${id}: ${r.error ?? "not posted"}`);
       }
     }
   } finally {
     globalThis.fetch = real;
+    platform.mailFace = before.face;
+    if (before.data === undefined) delete process.env.FOLDRUN_DATA; else process.env.FOLDRUN_DATA = before.data;
+    fs.rmSync(data, { recursive: true, force: true });
   }
   return got;
 }

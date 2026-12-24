@@ -21,6 +21,7 @@
 // marks make it once even if two replicas both ran). Required mail, the
 // `account` category: a thing the account relies on is about to stop.
 
+import { faNum, faWhen } from "@/lib/mail-layout";
 import { teamBrand, brandDocsLink, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
@@ -74,6 +75,20 @@ export function deprecationNotice(
     .slice(0, 10)
     .map((c) => `  - ${c.credential || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
     .join("\n");
+  if (brand === "cloudagent") {
+    const off = d.sunsetAt ? `از ${faWhen(d.sunsetAt, false)} دیگر پاسخ نمی‌دهد` : "به‌زودی خاموش می‌شود و تاریخ آن هنوز معلوم نیست";
+    const by = use.callers.slice(0, 10).map((c) => `  ${c.credential || "?"} · ${faNum(c.requests)} · ${faWhen(c.lastSeen, false)}`).join("\n");
+    return {
+      subject: `API در ${BRAND_NAMES[brand]}: مسیر ${d.route} کنار گذاشته می‌شود`,
+      text:
+        `سازمان «${tenant}» هنوز از ${d.route} استفاده می‌کند. این مسیر منسوخ شده است و ${off}.\n\n` +
+        `در ۳۰ روز گذشته ${faNum(use.requests)} بار فراخوانی شده است. کلید، تعداد و آخرین فراخوانی:\n\n${by}\n\n` +
+        (link ? `جایگزین آن: ${link}\n\n` : "") +
+        (origin ? `دیدن مصرف API:\n${origin}/dashboard/settings?tab=api#api\n\n` : "") +
+        `در ترمینال:\n\n  ${brandFacts(brand).cli} api version\n\n` +
+        `وقتی دیگر چیزی از آن استفاده نکند، این هشدارها هم تمام می‌شود.\n`,
+    };
+  }
   return {
     subject: d.sunsetAt ? `${BRAND_NAMES[brand]} API: ${d.route} stops working ${date(d.sunsetAt)}` : `${BRAND_NAMES[brand]} API: ${d.route} is deprecated`,
     text:

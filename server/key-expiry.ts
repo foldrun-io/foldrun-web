@@ -8,6 +8,7 @@
 // two replicas do not both mail; the per-key `expiryWarnedAt` mark is what
 // makes it once even if they did.
 
+import { faWhen } from "@/lib/mail-layout";
 import { teamBrand, brandFacts, BRAND_NAMES, mailFaceOf, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
@@ -36,6 +37,18 @@ export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expires
   const where = project
     ? origin ? `${origin}/dashboard/${encodeURIComponent(project)}/service-accounts${k.tenant !== "default" ? `?tenant=${encodeURIComponent(k.tenant)}` : ""}` : `the ${project} project's Service accounts, on the dashboard`
     : origin ? `${origin}/dashboard/settings?tab=api#api-keys` : "API keys, on the dashboard";
+  if (brand === "cloudagent") {
+    const until = faWhen(k.expiresAt!, false);
+    return {
+      subject: `کلید API با نام «${k.label}» در ${BRAND_NAMES[brand]} رو به انقضاست`,
+      text:
+        `کلید API با نام «${k.label}» در سازمان «${k.tenant}» تا ${until} کار می‌کند. این کلید با این نویسه‌ها شروع می‌شود:\n\n  ${k.prefix}…\n\n` +
+        `پس از آن، هر چیزی که از این کلید استفاده می‌کند رد می‌شود. کلید را تعویض کنید تا کلید تازه‌ای با همان نقش و همان پروژه‌ها بگیرید؛ کلید قبلی می‌تواند تا یک روز دیگر کار کند تا آن را جایگزین کنید.\n\n` +
+        (origin ? `باز کردن کلیدهای API:\n${where}\n\n` : "") +
+        `در ترمینال:\n\n  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
+        `اگر دیگر از این کلید استفاده نمی‌کنید، کاری لازم نیست.\n`,
+    };
+  }
   return {
     subject: `Your ${BRAND_NAMES[brand]} API key "${k.label}" expires ${day}`,
     text:

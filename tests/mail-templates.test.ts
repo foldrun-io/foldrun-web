@@ -17,7 +17,7 @@ test("each mail: the layout, its brand, at most one button, its text copy", () =
     assert.ok((m.html.match(/padding:10px 20px/g) ?? []).length <= 1, `${at}: one button`);
     assert.ok(m.text.trim().length > 40, at);
     if (ca) assert.doesNotMatch(m.subject + m.html + m.text, /foldrun/i, `${at}: never foldrun`);
-    if (ca && /[\u0600-\u06FF]/.test(m.subject)) assert.match(m.html, /<html lang="fa" dir="rtl">/, at);
+    if (ca) assert.match(m.html, /<html lang="fa" dir="rtl">/, at);
   }
 });
 
