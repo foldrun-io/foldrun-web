@@ -537,8 +537,9 @@ async function addUser(
       usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
       emailTaken: users.some((u) => u.email === normalized),
-      // A name retired by a delete (no database) is never given again (FOL-574, retired-names.ts).
-      nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant),
+      // A name retired by a delete (no database) is never given again (FOL-574, retired-names.ts), nor one
+      // under which billing keeps the last owner's records (billing nameKeepsRecords).
+      nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant) || await organizationDeleting(tenant, t) || await nameKeepsRecords(tenant, t),
     });
     // A stranger's door takes one of the brand's sign-up seats, in this same write (FOL-534), unless the
     // address holds a live waiting-list offer: that offer is its seat, whichever door it comes by. The read
@@ -639,11 +640,13 @@ export async function resumeSignupProvisioning() {
   }
 }
 
+const nameKeepsRecords = async (tenant: string, on?: UsersTx): Promise<boolean> => (await billing().nameKeepsRecords?.(tenant, on)) ?? false;
+
 /** A free account name near the one asked for (account-names.ts), or null. A
  *  proposal, not a reservation: the sign-up that uses it asks the lock again. */
 export async function freeAccountNameFor(wanted: string, email: string): Promise<string | null> {
   const taken = new Set((await readUsers()).map((u) => u.tenant));
-  return suggestAccountName(wanted, email, (n) => !taken.has(n) && !fs.existsSync(accountDir(n)) && !accountNameRetired(n) && !INSTALL_DIRS.has(n));
+  return suggestAccountName(wanted, email, async (n) => !taken.has(n) && !fs.existsSync(accountDir(n)) && !accountNameRetired(n) && !INSTALL_DIRS.has(n) && !(await organizationDeleting(n)) && !(await nameKeepsRecords(n)));
 }
 
 /** How a sign-up asks to come in: a new account by a named door, or a
