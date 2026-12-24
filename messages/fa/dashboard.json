@@ -27,7 +27,6 @@
   },
   "page": {
     "7Days": "۷ روز",
-    "aWorkspaceHoldsItsOwnAgents": "ایجنت‌ها، فلوها، اسرار و اجراهای هر {@workspace.one} را مدیریت کنید یا دمو را امتحان کنید.",
     "account": "سازمان",
     "agentFlow": "{agents} {v1, plural, one {ایجنت} other {ایجنت}} · {flows} {v3, plural, one {فلو} other {فلو}}",
     "agentsFlows": "{agents} ایجنت · {flows} فلو",
@@ -39,11 +38,8 @@
     "noRuns": "بدون اجرا",
     "noRunsYet": "هنوز اجرایی نیست",
     "noRunsYet2": "هنوز اجرایی نیست",
-    "noWorkspaceYet": "فهرست {@workspace.other} هنوز خالی است",
     "recentRuns": "اجراهای اخیر",
     "searchWorkspace": "جست‌وجوی {@workspace.other}…",
-    "setUpStepByStep": "راه‌اندازی گام‌به‌گام",
-    "tryTheDemoPipeline": "پایپ‌لاین نمونه را امتحان کنید",
     "workspace": "{@workspace.Other}"
   },
   "run-button": {

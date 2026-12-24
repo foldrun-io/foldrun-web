@@ -1,4 +1,5 @@
-// /dashboard/welcome — the first-run flow (cloudhost's /welcome): your
+// /dashboard/welcome — the first-run flow: "What do you want done?" first,
+// and behind its "For developers" the steps (cloudhost's /welcome): your
 // model, what to start with, a first run watched live, what to do next.
 // The home page sends a person here once, the first time they open an
 // account with no workspace; the Getting started card's "Resume setup"
@@ -95,8 +96,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   return (
     <Page>
       <PageHeader
-        title={$t("welcome.page.welcomeToFoldrun")}
-        description={withLearnMore($t("welcome.page.aFewStepsToADesk"), "getting-started")}
+        title={flow.current === "want" ? $t("first-result.want.title") : $t("welcome.page.welcomeToFoldrun")}
+        description={flow.current === "want" ? $t("first-result.want.about") : withLearnMore($t("welcome.page.aFewStepsToADesk"), "getting-started")}
         actions={
           <Link href={`/dashboard${qs}`} className={buttonVariants({ variant: "ghost" })}>
             {$t("welcome.page.skipSetup")}

@@ -1076,6 +1076,7 @@
   "page": {
     "7Days": "۷ روز",
     "aFlowIsANumberedList": "فلو فهرستی شماره‌دار از ایجنت‌ها در flows/ است، در هر خط یکی، در الگوهایی که می‌نویسید.",
+    "askAiToBuildIt": "ساختن با هوش مصنوعی",
     "agents": "ایجنت‌ها",
     "ago": "{label}، {fmtSpan} پیش",
     "allAgents": "همه ایجنت‌ها",
@@ -1092,7 +1093,6 @@
     "next2": "بعدی",
     "noAgentsYet": "هنوز ایجنتی نیست.",
     "noFlowsYet": "هنوز فلویی نیست",
-    "otherWaysToStart": "راه‌های دیگر شروع",
     "recentRuns": "اجراهای اخیر",
     "run": "اجرا",
     "runByHand": "اجرای دستی",

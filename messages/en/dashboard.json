@@ -27,7 +27,6 @@
   },
   "page": {
     "7Days": "7 days",
-    "aWorkspaceHoldsItsOwnAgents": "Manage agents, flows, secrets and runs in each {@workspace.one}, or try the demo.",
     "account": "Organization",
     "agentFlow": "{agents} {v1, plural, one {agent} other {agents}} · {flows} {v3, plural, one {flow} other {flows}}",
     "agentsFlows": "{agents} agents · {flows} flows",
@@ -39,11 +38,8 @@
     "noRuns": "No runs",
     "noRunsYet": "No runs yet",
     "noRunsYet2": "no runs yet",
-    "noWorkspaceYet": "No {@workspace.other} yet",
     "recentRuns": "Recent runs",
     "searchWorkspace": "Search {@workspace.other}…",
-    "setUpStepByStep": "Set up step by step",
-    "tryTheDemoPipeline": "Try the demo pipeline",
     "workspace": "{@workspace.Other}"
   },
   "run-button": {

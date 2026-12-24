@@ -26,6 +26,7 @@
 // above it. It uses CreateForm directly. That is the split doing its job:
 // sharing the interaction without claiming a workspace is a kind of document.
 
+import { AgentPrompt } from "@/components/agent-prompt";
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -118,6 +119,7 @@ export function CreateForm({
   then,
   initialVariant,
   starter,
+  names,
 }: {
   noun: string;
   hint: string;
@@ -142,6 +144,8 @@ export function CreateForm({
   initialVariant?: string;
   /** Offer News to Telegram too, a form of its own in the assistant. */
   starter?: StarterIn;
+  /** The projects there are, so the prompt to copy does not name one of them. */
+  names?: string[];
 }) {
   const router = useRouter();
   const mayWrite = useCan("project:write");
@@ -403,6 +407,7 @@ export function CreateForm({
                     </button>
                   </div>
                 )}
+                {starter === "new" && <AgentPrompt project={name} names={names} />}
 
                 {error && <p className="text-xs text-red-600">{error}</p>}
               </div>

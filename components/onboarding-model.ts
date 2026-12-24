@@ -78,7 +78,7 @@ export function isOnboardingStepId(v: unknown): v is OnboardingStepId {
 /** `hidden`: the step ids this person hid from their card (prefs). */
 export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = []): Onboarding {
   const ws = f.workspaces[0];
-  const inWs = (page: string) => (ws ? `/dashboard/${encodeURIComponent(ws)}/${page}` : "/dashboard/welcome?step=start");
+  const inWs = (page: string) => (ws ? `/dashboard/${encodeURIComponent(ws)}/${page}` : "/dashboard/welcome?step=want");
   const raw: Omit<OnboardingStep, "hidden">[] = [
     ...(f.model
       ? [
@@ -104,7 +104,7 @@ export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = 
       id: "workspace",
       title: $t("components.onboarding-model.createAWorkspace"),
       why: $t("components.onboarding-model.aWorkspaceHoldsOneDeskS"),
-      href: "/dashboard/welcome?step=start",
+      href: "/dashboard/welcome?step=want",
       cli: $t("components.onboarding-model.foldrunInitFoldrunDeploy"),
       done: f.workspaces.length > 0,
     },
@@ -189,9 +189,10 @@ export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = 
 
 // ---- the welcome flow (/dashboard/welcome) ----
 //
-// Four screens over the same steps, never a second progress store: each
-// screen is done when the steps under it are, so the flow resumes wherever
-// the account really is, by whatever route the work was done.
+// It opens on one question, "What do you want done?" (want.tsx). Behind its
+// "For developers" are four screens over the same steps, never a second
+// progress store: each is done when the steps under it are, so the flow
+// resumes wherever the account really is, by whatever route the work was done.
 
 export type WelcomeStepId = "model" | "start" | "run" | "next";
 
@@ -204,16 +205,16 @@ export interface WelcomeStep {
 export interface WelcomeFlow {
   steps: WelcomeStep[];
   /** The screen to show: the one asked for (?step=) when it is in the flow,
-   *  else the first not done, else the last. */
-  current: WelcomeStepId;
+   *  else "want" while nothing has been made or run, else the first not done,
+   *  else the last. */
+  current: WelcomeStepId | "want";
 }
 
 const doneOf = (o: Onboarding, id: OnboardingStepId) => o.steps.find((s) => s.id === id)?.done ?? false;
 
-/** `firstVisit`: this person has not opened the flow before — it starts at
- *  the beginning, ticks and all, rather than skipping to the first screen
- *  not done (a new account already has its template workspace, and the
- *  choices on Start with are still worth a look). */
+/** `firstVisit`: this person has not opened the flow before — it starts with
+ *  the question, whatever the account holds. So does an account whose only
+ *  project is the one it was created with. */
 export function welcomeFlow(o: Onboarding, asked?: string | null, firstVisit = false): WelcomeFlow {
   const hasModel = o.steps.some((s) => s.id === "model");
   const steps: WelcomeStep[] = [
@@ -223,7 +224,8 @@ export function welcomeFlow(o: Onboarding, asked?: string | null, firstVisit = f
     { id: "next", title: $t("components.onboarding-model.next"), done: doneOf(o, "teammate") && doneOf(o, "trigger") && doneOf(o, "secret") },
   ];
   const pick = steps.find((s) => s.id === asked);
-  const current = pick?.id ?? (firstVisit ? steps[0].id : (steps.find((s) => !s.done)?.id ?? "next"));
+  const nothingYet = !doneOf(o, "workspace") || (!doneOf(o, "agent") && !doneOf(o, "run"));
+  const current = pick?.id ?? (asked === "want" || firstVisit || nothingYet ? "want" : (steps.find((s) => !s.done)?.id ?? "next"));
   return { steps, current };
 }
 

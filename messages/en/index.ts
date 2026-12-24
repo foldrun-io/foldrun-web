@@ -1,5 +1,6 @@
 // Every English language file, by area. Written by scripts/i18n-extract.mjs
 // when it adds an area; edit the JSON files, not this list.
+import agentPrompt from "./agent-prompt.json" with { type: "json" };
 import app from "./app.json" with { type: "json" };
 import auth from "./auth.json" with { type: "json" };
 import billing from "./billing.json" with { type: "json" };
@@ -8,6 +9,7 @@ import components from "./components.json" with { type: "json" };
 import connect from "./connect.json" with { type: "json" };
 import dashboard from "./dashboard.json" with { type: "json" };
 import docs from "./docs.json" with { type: "json" };
+import firstResult from "./first-result.json" with { type: "json" };
 import graph from "./graph.json" with { type: "json" };
 import help from "./help.json" with { type: "json" };
 import inbox from "./inbox.json" with { type: "json" };
@@ -26,4 +28,4 @@ import welcome from "./welcome.json" with { type: "json" };
 import whatsNew from "./whats-new.json" with { type: "json" };
 import workspace from "./workspace.json" with { type: "json" };
 
-export const CATALOG = { app, auth, billing, common, components, connect, dashboard, docs, graph, help, inbox, issues, library, limits, observe, profile, runs, settings, state, storage, usage, values, welcome, "whats-new": whatsNew, workspace };
+export const CATALOG = { "agent-prompt": agentPrompt, app, auth, billing, common, components, connect, dashboard, docs, "first-result": firstResult, graph, help, inbox, issues, library, limits, observe, profile, runs, settings, state, storage, usage, values, welcome, "whats-new": whatsNew, workspace };
