@@ -1278,7 +1278,12 @@
     "onStep": "، در {index} · {agent}",
     "runningForMin": "{v0} دقیقه است که در حال اجراست{v1}",
     "stepIsWaitingForYourApproval": "{index} · {agent} در انتظار تأیید شماست",
-    "waitingForYourApproval": "در انتظار تأیید شما"
+    "waitingForYourApproval": "در انتظار تأیید شما",
+    "spanS": "{s} ثانیه",
+    "spanM": "{m} دقیقه",
+    "spanH": "{h} ساعت",
+    "spanHM": "{h} ساعت و {m} دقیقه",
+    "spanD": "{d} روز"
   },
   "mobile-nav": {
     "askAi": "پرسش از هوش مصنوعی",
@@ -1482,7 +1487,17 @@
     "runningNow": "در حال اجرا",
     "stoppedByAPerson": "یک شخص آن را متوقف کرد",
     "waitingForASlot": "در انتظار جای خالی",
-    "waitingForAnApproval": "در انتظار تأیید"
+    "waitingForAnApproval": "در انتظار تأیید",
+    "running": "در حال اجرا",
+    "queued": "در صف",
+    "good": "موفق",
+    "done": "انجام شد",
+    "quiet": "بدون کار",
+    "blocked": "مسدود",
+    "bad": "مشکل‌دار",
+    "failed": "ناموفق",
+    "stopped": "متوقف شد",
+    "nRunning": "{n} اجرا در جریان"
   },
   "overview-model": {
     "1RunFailedInTheLast": "۱ اجرا در ۲۴ ساعت گذشته ناموفق بود",
@@ -2192,7 +2207,9 @@
     "inD": "{v0} روز دیگر",
     "inH": "{h} ساعت دیگر",
     "inM": "{m} دقیقه دیگر",
-    "inUnderAMinute": "کمتر از یک دقیقه دیگر"
+    "inUnderAMinute": "کمتر از یک دقیقه دیگر",
+    "notSet": "سکرت ثبت‌نشده: {names}",
+    "onHold": "منتظر سکرت"
   },
   "workspace-runtimes": {
     "buildingNow": "در حال ساخت",
@@ -2626,5 +2643,9 @@
     "fromGithub": "ارسال از GitHub {repo} · {sha}",
     "fromGitlab": "ارسال از GitLab {repo} · {sha}",
     "gitPush": "ارسال با git · {sha}"
+  },
+  "project-description": {
+    "blank": "{@workspace.one} تازه: یک ایجنت بسازید یا از {@workspace.one} دیگری وارد کنید، سپس یک فلو بنویسید.",
+    "starter": "{@workspace.one} نمونه: ایجنت‌ها را ویرایش کنید، سپس فلو را اجرا کنید."
   }
 }

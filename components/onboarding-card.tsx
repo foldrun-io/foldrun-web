@@ -9,6 +9,7 @@
 // once every step is done or hidden. The steps come from the server; this
 // only draws them.
 
+import { checklistProgress } from "@/components/checklist-progress";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -84,7 +85,7 @@ export function OnboardingCard({ data, qs, canDismiss }: { data: Onboarding; qs:
   return (
     <ChecklistCard
       title={$t("components.onboarding-card.gettingStarted")}
-      progress={{ done: data.done, total: data.total, style: "ring" }}
+      progress={checklistProgress(data.done, data.total, "ring")}
       busy={busy}
       hideLabel={$t("components.onboarding-card.hideThisStep")}
       actions={
@@ -99,7 +100,7 @@ export function OnboardingCard({ data, qs, canDismiss }: { data: Onboarding; qs:
             {data.hidden.length > 0 && (
               <MenuItem onSelect={() => void send({ show: data.hidden })}>
                 <Eye />
-                {$t("components.onboarding-card.showHiddenSteps", { length: String(data.hidden.length) })}
+                {$t("components.onboarding-card.showHiddenSteps", { length: data.hidden.length })}
               </MenuItem>
             )}
             <MenuItem onSelect={() => void send({ dismissed: true })}>
@@ -136,7 +137,7 @@ export function OnboardingCard({ data, qs, canDismiss }: { data: Onboarding; qs:
           <span className="flex flex-wrap items-center gap-2">
             {$t("components.onboarding-card.everyStepLeftIsHidden")}
             <Button variant="secondary" size="xs" onClick={() => void send({ show: data.hidden })}>
-              {$t("components.onboarding-card.showHiddenSteps", { length: String(data.hidden.length) })}
+              {$t("components.onboarding-card.showHiddenSteps", { length: data.hidden.length })}
             </Button>
           </span>
         ) : undefined
@@ -158,7 +159,7 @@ export function OnboardingReopen({ done, total }: { done: number; total: number 
       }}
       className="mt-6"
     >
-      {$t("components.onboarding-card.showGettingStartedOf", { done: String(done), total: String(total) })}
+      {$t("components.onboarding-card.showGettingStartedOf", { done, total })}
     </Button>
   );
 }

@@ -1278,7 +1278,12 @@
     "onStep": " — on {index} · {agent}",
     "runningForMin": "running for {v0} min{v1}",
     "stepIsWaitingForYourApproval": "{index} · {agent} is waiting for your approval",
-    "waitingForYourApproval": "waiting for your approval"
+    "waitingForYourApproval": "waiting for your approval",
+    "spanS": "{s}s",
+    "spanM": "{m}m",
+    "spanH": "{h}h",
+    "spanHM": "{h}h {m}m",
+    "spanD": "{d}d"
   },
   "mobile-nav": {
     "askAi": "Ask AI",
@@ -1482,7 +1487,17 @@
     "runningNow": "running now",
     "stoppedByAPerson": "stopped by a person",
     "waitingForASlot": "waiting for a slot",
-    "waitingForAnApproval": "waiting for an approval"
+    "waitingForAnApproval": "waiting for an approval",
+    "running": "running",
+    "queued": "queued",
+    "good": "good",
+    "done": "done",
+    "quiet": "quiet",
+    "blocked": "blocked",
+    "bad": "bad",
+    "failed": "failed",
+    "stopped": "stopped",
+    "nRunning": "{n} running"
   },
   "overview-model": {
     "1RunFailedInTheLast": "1 run failed in the last 24 hours",
@@ -2192,7 +2207,9 @@
     "inD": "in {v0}d",
     "inH": "in {h}h",
     "inM": "in {m}m",
-    "inUnderAMinute": "in under a minute"
+    "inUnderAMinute": "in under a minute",
+    "notSet": "Not set: {names}",
+    "onHold": "On hold"
   },
   "workspace-runtimes": {
     "buildingNow": "building now",
@@ -2626,5 +2643,9 @@
     "fromGithub": "Pushed from GitHub {repo} · {sha}",
     "fromGitlab": "Pushed from GitLab {repo} · {sha}",
     "gitPush": "Pushed with git · {sha}"
+  },
+  "project-description": {
+    "blank": "A new project — add an agent or import one from another project, then write a flow.",
+    "starter": "A starter project — edit the agents, then run the flow."
   }
 }

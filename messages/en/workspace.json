@@ -1100,7 +1100,8 @@
     "searchFlows": "Search flows…",
     "step": "{when} · {steps} {v2, plural, one {agent} other {agents}}",
     "webhook": "Webhook",
-    "workspaceSettings": "{@workspace.One} settings"
+    "workspaceSettings": "{@workspace.One} settings",
+    "ranAgo": "ran {fmtAgo}"
   },
   "runs-page": {
     "allWorkspace": "All {@workspace.other}",

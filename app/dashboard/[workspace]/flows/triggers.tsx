@@ -4,7 +4,8 @@ import Link from "@foldrun/ui/react/link";
 import { listFlows, type FlowInfo } from "@/lib/store";
 import { summariseTriggers, readTriggerEvents, type TriggerOutcome } from "@/lib/trigger-log";
 import { parseCron, nextFire } from "@/platform/scheduler";
-import { fmtIn } from "@/components/workspace-overview-model";
+import { flowHolds } from "@/server/flow-holds";
+import { fmtIn, onHold } from "@/components/workspace-overview-model";
 import { nowMs } from "@/components/overview-model";
 import { LocalTime } from "@/components/local-time";
 import { Page, PageHeader, Panel, PanelList, EmptyState, StatGrid, Stat, Tag, Chip, ResourceCard, type Tone } from "@foldrun/ui/react/page";
@@ -113,6 +114,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
     })),
     ...summary.filter((s) => !known.has(s.flow)).map((s) => ({ name: s.flow, trigger: s.trigger, line: $t("workspace.triggers-page.notInTheWorkspaceAnyMore"), info: null })),
   ];
+  const holds = await flowHolds(tenant, workspace, flows);
   const nextOf = (f: FlowInfo | null) => {
     if (!f || f.trigger !== "schedule" || !f.schedule) return null;
     const cron = parseCron(f.schedule);
@@ -125,7 +127,8 @@ export async function Triggers({ workspace, tenant, since, activity }: {
     const s = byFlow.get(t.name);
     const heldBack = s ? s.fired - s.started : 0;
     const top = s?.dropped[0];
-    const next = nextOf(t.info);
+    const held = holds.get(t.name)?.held ?? false;
+    const next = held ? null : nextOf(t.info);
     const href = t.info ? flowHref(t.name) : `/dashboard/${workspace}/runs?flow=${encodeURIComponent(t.name)}${tenantParam}`;
     const reasons = s?.dropped.map((d) => `${REASON[d.outcome]?.label ?? d.outcome} ×${d.count}${REASON[d.outcome]?.key ? ` (${REASON[d.outcome].key})` : ""}`).join("\n");
     return {
@@ -155,7 +158,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
             </span>
           </Tooltip>
         ) : undefined,
-        last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : undefined,
+        last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : held ? <span className="text-warning">{onHold()}</span> : undefined,
       },
       action: t.info ? (
         <Link href={`${flowHref(t.name)}#trigger`} className={buttonVariants({ variant: "secondary" })}>
@@ -173,7 +176,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
           lines={[
             <><Zap /><span className="truncate">{s ? $t("workspace.triggers-page.firedRan", { fired: String(s.fired), started: String(s.started) }) : $t("workspace.triggers-page.nothingFiredInThisWindow")}</span></>,
             ...(top ? [<><Hand /><span className="truncate">{$t("workspace.triggers-page.heldBack", { label: REASON[top.outcome]?.label ?? top.outcome, count: String(top.count) })}</span></>] : []),
-            ...(next ? [<><Clock3 /><span className="truncate">{$t("workspace.triggers-page.next2", { next: next })}</span></>] : []),
+            ...(next ? [<><Clock3 /><span className="truncate">{$t("workspace.triggers-page.next2", { next: next })}</span></>] : held ? [<><Clock3 /><span className="truncate text-warning">{onHold()}</span></>] : []),
           ]}
         />
       ),

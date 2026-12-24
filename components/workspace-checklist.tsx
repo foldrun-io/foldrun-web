@@ -7,6 +7,7 @@
 // item hides from its "…" menu, the whole card from the card's — a person's
 // own choice, kept in their prefs (PATCH /v1/me/onboarding { checklist }).
 
+import { checklistProgress } from "@/components/checklist-progress";
 import { $t } from "@/i18n";
 import type { ReactNode } from "react";
 import { Bell, CalendarClock, FlaskConical, Play, UserRound, X } from "lucide-react";
@@ -30,7 +31,7 @@ export function WorkspaceChecklist({ data, qs, canHide }: { data: Checklist; qs:
   return (
     <ChecklistCard
       title={$t("components.workspace-checklist.workspaceChecklist")}
-      progress={{ done: data.done, total: data.total, style: "count" }}
+      progress={checklistProgress(data.done, data.total, "count")}
       busy={busy}
       hideLabel={$t("components.workspace-checklist.hideThisItem")}
       menuLabel={$t("components.workspace-checklist.checklistOptions")}

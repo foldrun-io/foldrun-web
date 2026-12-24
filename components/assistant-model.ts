@@ -13,9 +13,11 @@ export const ASSISTANT_EVENT = "foldrun:assistant";
  *  one it creates first. */
 export type StarterIn = "here" | "new";
 
-/** Open the assistant on the News to Telegram form. */
-export function openStarter(starter: StarterIn) {
-  window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail: { starter } }));
+/** Open the assistant on the News to Telegram form. `name`: what the person
+ *  had typed for a new project, kept when a project may be called that. */
+export function openStarter(starter: StarterIn, name = "") {
+  const project = starter === "new" && WORKSPACE_NAME.test(name.trim()) ? name.trim() : undefined;
+  window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail: { starter, project } }));
 }
 
 /** Open the assistant and send this at once. With no project yet it makes
@@ -29,6 +31,8 @@ export interface AssistantAsk {
   prompt?: string;
   workspace?: string;
   starter?: StarterIn;
+  /** The name typed for the starter's new project. */
+  project?: string;
   /** Send the prompt, do not only put it in the box. */
   send?: boolean;
 }
