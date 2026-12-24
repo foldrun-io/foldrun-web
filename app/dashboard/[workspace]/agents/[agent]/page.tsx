@@ -23,6 +23,7 @@ import { paginate, pageFrom, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { notFound } from "next/navigation";
 import { workspaceDir, listAgents, listAgentSteps, agentAssets } from "@/lib/store";
 import { Email } from "@/components/email";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { ExportLink } from "@/components/package-buttons";
 import { LocalTime } from "@/components/local-time";
 import path from "node:path";
@@ -189,7 +190,7 @@ export default async function AgentPage({
               { label: $t("workspace.agents-agent-page.owner"), value: info.owner ? <><Email value={info.owner} />{info.ownerFrom !== "agent" && <span className="text-fg-muted">{" "}{$t("workspace.agents-agent-page.fromThe", { ownerFrom: info.ownerFrom ?? "" })}</span>}</> : "none" },
               { label: $t("workspace.agents-agent-page.stepsOnRecord"), value: steps.length },
               { label: $t("workspace.agents-agent-page.failed"), value: failed },
-              { label: $t("workspace.agents-agent-page.spend"), value: money(spend) },
+              { label: $t("workspace.agents-agent-page.spend"), value: <>{money(spend)}<EstimatedCost when={spend > 0 && steps.some((s) => s.costEstimated)} /></> },
             ]}
           />
           <SourceLinks workspace={workspace} tenant={tenant} path={sourcePath} initial={graph} />
@@ -249,7 +250,7 @@ export default async function AgentPage({
                         {s.denied ? <span className="text-warning">{$t("workspace.agents-agent-page.pathRefused", { denied: s.denied })}</span> : null}
                       </p>
                     </div>
-                    <span className="hidden shrink-0 text-sm tabular-nums text-fg-muted sm:block">{s.costUsd ? money(s.costUsd) : "—"}</span>
+                    <span className="hidden shrink-0 text-sm tabular-nums text-fg-muted sm:block">{s.costUsd ? <>{money(s.costUsd)}<EstimatedCost when={s.costEstimated} /></> : "—"}</span>
                     <LocalTime iso={s.startedAt} options={WHEN} className="w-28 shrink-0 text-end text-sm tabular-nums text-fg-muted" />
                   </li>
                 ))}

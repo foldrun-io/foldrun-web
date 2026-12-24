@@ -1,3 +1,4 @@
+import { costEstimatedOf } from "@/server/cost-estimated";
 import { publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
@@ -87,6 +88,7 @@ export async function GET(
         // their own figures for the breakdown.
         // The same figure as the run's own answer and its wait verdict (core runCost).
         costUsd: runCost(r),
+        ...costEstimatedOf(r),
         // FOL-54: what the account was charged for it — the ledger's line, in
         // USD (one credit is one cent); null until the ledger settles it.
         // costUsd above is the token cost at the model's list price, not the bill.
@@ -96,7 +98,7 @@ export async function GET(
         // Token counts, cache reads and writes beside fresh input, so a
         // runs table can show how much of a desk's context the cache served.
         tokens: runTokens(r),
-        steps: r.steps.map((s) => ({ agent: s.agent, status: s.status, costUsd: s.costUsd, tokens: s.tokens ?? null })),
+        steps: r.steps.map((s) => ({ agent: s.agent, status: s.status, costUsd: s.costUsd, ...(s.costEstimated ? { costEstimated: true } : {}), tokens: s.tokens ?? null })),
       })),
       next,
     }, actor)));
