@@ -208,7 +208,7 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         add(covered, e.runId, plan);
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
-        if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
+        if (!((Date.parse(e.landedAt ?? e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
         // The agents of a historical line, and of one a period's credits paid, split its whole charge.
         const inAgents = e.agents ? wallet + historicalDraw + periodPaidUsd(e) : 0;
         add(unsplit, e.runId, wallet + plan - inAgents);

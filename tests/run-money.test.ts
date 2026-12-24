@@ -96,6 +96,15 @@ test("a run line under a minute old is not final yet", async () => {
   assert.equal(r.chargedUsd, null);
 });
 
+test("a line just written for a run that ended long ago is as young: its age is when it landed, not the date it bears", async () => {
+  gwRun("run-money-late", ago(40 * 60_000));
+  appendLedgerFile(T, [{ t: ago(40 * 60_000), landedAt: ago(5_000), kind: "run", usd: -0.05, runId: "run-money-late" } as never]);
+  assert.equal((await getRun("run-money-late")).settled, false);
+  gwRun("run-money-landed", ago(40 * 60_000));
+  appendLedgerFile(T, [{ t: ago(40 * 60_000), landedAt: ago(120_000), kind: "run", usd: -0.05, runId: "run-money-landed" } as never]);
+  assert.equal((await getRun("run-money-landed")).settled, true);
+});
+
 // FOL-713 B3b-4 (amendment 27c): a step execution a change of the plan's
 // credit booked on its own line (`run:<id>:exec:<executionId>`) is the run's
 // own money, by the step and agent that ran it — never a model call's line
