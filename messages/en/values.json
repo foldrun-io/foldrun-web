@@ -197,7 +197,7 @@
     "completed": "A run completed. Eval cases and ad hoc runs do not send this event.",
     "blocked": "a run completed but its verdict is BLOCKED: the work refused itself",
     "awaiting-approval": "A run is waiting for a person to approve a gate or answer an agent’s question.",
-    "quarantined": "a flow's disable_after: tripped and it has stopped firing",
+    "quarantined": "a flow has stopped firing: its disable_after: tripped, or it has never completed and keeps failing the same way or lacks a secret",
     "sla": "a run has passed its flow's sla: and is still going",
     "budget": "a {@workspace.one} has spent 80%, then 95%, of its budget",
     "security": "the daily rescan found a new security finding",

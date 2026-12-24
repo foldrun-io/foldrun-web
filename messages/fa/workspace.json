@@ -571,6 +571,9 @@
     "repeatPreviewUntil": "{from} ← {to} تکرار می‌شود تا یک خط با {until} شروع شود، حداکثر {times, plural, one {# بار} other {# بار}}."
   },
   "flows-page": {
+    "thingsLeft": "{n} مورد مانده است: این سکرت‌ها را ثبت کنید",
+    "secretsNotSetHeld": "تا آن زمان این فلو خودکار اجرا نمی‌شود. خودتان می‌توانید آن را اجرا کنید.",
+    "secretsNotSetProven": "این فلو پیش‌تر کامل اجرا شده است و همچنان خودکار اجرا می‌شود.",
     "aFlowIsANumberedList": "پیوندهای [[agent]] را در flows/ شماره بزنید و برای اجرای موازی شماره را تکرار کنید.",
     "aMakerAndACheckerThe": "یک سازنده و یک بازبین؛ حلقه تا وقتی بازبین تأیید کند تکرار می‌شود.",
     "aTriageAgentWhoseVerdictPicks": "یک ایجنت دسته‌بندی که نتیجه‌اش تعیین می‌کند کدام شاخه اجرا شود.",
@@ -1257,6 +1260,7 @@
     "wouldStartARun": "یک اجرا شروع می‌کند"
   },
   "triggers-page": {
+    "secretsNotSet": "سکرت‌ها ثبت نشده‌اند",
     "triggerList": "فهرست",
     "couldNotStart": "شروع نشد",
     "oneDay": "۲۴ ساعت",

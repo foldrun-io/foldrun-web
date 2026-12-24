@@ -39,6 +39,7 @@ const REASON: Record<TriggerOutcome, { label: string; key: string; tone: Tone }>
   throttled: { label: $t("workspace.triggers-page.insideTheWindow"), key: "throttle:", tone: "warn" },
   debounced: { label: $t("workspace.triggers-page.heldForTheBurst"), key: "debounce:", tone: "info" },
   quarantined: { label: $t("workspace.triggers-page.flowSwitchedOff"), key: "disable_after:", tone: "bad" },
+  "missing-secrets": { label: $t("workspace.triggers-page.secretsNotSet"), key: "secrets:", tone: "bad" },
   paused: { label: $t("workspace.triggers-page.workIsDonePaused"), key: "pause_when:", tone: "good" },
   halted: { label: $t("workspace.triggers-page.pausedByAPerson"), key: $t("workspace.triggers-page.settingsPoliciesPauseRuns"), tone: "bad" },
   "overlap-skipped": { label: $t("workspace.triggers-page.previousRunStillLive"), key: "overlap: skip", tone: "warn" },

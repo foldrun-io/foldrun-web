@@ -189,6 +189,13 @@
     "yourData": "Your data"
   },
   "connections": {
+    "textOrLink": "Text or link",
+    "textOrLinkValue": "Value",
+    "textOrLinkHelp": "Any text: the link of a Google Sheet, a chat id, a setting. Scripts and agents that declare it read it exactly as you type it.",
+    "plainValue": "Value",
+    "apiIsNotALink": "A script does not get the address here. It gets the path of a ready-made curl command that sends these headers to the API. If a script opens a link, such as a Google Sheet, save it under Text or link. Headers are for the API, not the columns of a sheet.",
+    "apiNeedsAHeader": "An API needs at least one header, written as Name: value. If this address is a link that a script opens, save it as Text or link.",
+    "keepItAsALink": "Switch to Text or link",
     "1RegisterThisRedirectUrlOn": "1. Register this redirect URL on your app, then connect.",
     "aCredentialAgentsUseByName": "A credential agents use by name, as <code>$'{'NAME'}'</code>. Pick its type and fill what that type needs.",
     "aNewAppEnterItsClient": "A new app — enter its client id and secret",
@@ -204,7 +211,6 @@
     "andTheEgressProxyFillsIt": "and the egress proxy fills it in requests to those sites, and no other.",
     "apiBaseUrlHeaders": "API — base URL + headers",
     "apiHeaders": "API · headers",
-    "apiKey": "API key",
     "apiKeyToken": "API key / token",
     "app": "App",
     "asFilesTooAStepWith": "as files too (an agent with no proxy)",

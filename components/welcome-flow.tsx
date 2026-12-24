@@ -244,6 +244,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
                   tenant={p.tenant}
                   options={[{ where: "account", label: $t("components.welcome-flow.account"), target: { endpoint: "/v1/projects", body: { template: true, ifAbsent: true } } }]}
                   then={runIn("{name}")}
+                  starter="new"
                 />
               ) : (
                 <NoRights />

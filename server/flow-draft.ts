@@ -27,10 +27,13 @@ import { workspaceDir, listAgents, listFlows, resolveModel } from "@/lib/store";
 import { hostSafeEnv } from "@/lib/host-env";
 import { sdkEnv } from "@/lib/step-exec";
 import { withModelEnv } from "@/lib/model-env";
+import { listedCost } from "@/lib/list-price";
+import { spendReader } from "@/lib/model-spend";
+import { engineModel } from "@/lib/engine-common";
 import { recordRunCost } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
 import { requireCloudCredits } from "@/platform/entitlement";
-import { draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
+import { assertMeteredSupply, draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
 
 export { draftModelEnv, mergedIssues, type DraftFile, type DraftIssue };
 
@@ -310,11 +313,13 @@ export function validateDraft(
 
 const modelCompleter: Completer = async ({ system, prompt, maxOutputTokens, tenant, workspace }) => {
   const m = draftModelEnv(tenant, workspace);
+  await assertMeteredSupply(tenant, m.supply);
   let text = "";
   let costUsd = 0;
   // Through the step's translator when the provider speaks Chat Completions
   // or Responses (FOL-16).
   await withModelEnv(m, async (env) => {
+    const used = spendReader();
     const q = query({
       prompt,
       options: {
@@ -328,10 +333,12 @@ const modelCompleter: Completer = async ({ system, prompt, maxOutputTokens, tena
       },
     });
     for await (const message of q) {
+      used.read(message);
       if (message.type === "assistant") {
         for (const block of message.message.content) if (block.type === "text") text += block.text;
       } else if (message.type === "result") {
-        costUsd = message.total_cost_usd ?? 0;
+        // The list price, before the margin: the SDK misprices a model newer than itself.
+        costUsd = listedCost(used.spend(), engineModel(resolveModel(), env), message.total_cost_usd ?? 0).costUsd;
       }
     }
   }, { kind: "draft", name: workspace });
