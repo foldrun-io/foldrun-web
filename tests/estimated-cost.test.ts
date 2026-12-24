@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { RunRecord } from "@/lib/store";
+import { runFromSummary, summarizeRun, type RunRecord } from "@/lib/store";
 
 mock.module(import.meta.resolve("next/navigation.js"), { namedExports: { useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() } });
 const { LiveRun } = await import("../app/dashboard/[workspace]/live-run.tsx");
@@ -74,10 +74,17 @@ test("a week's spend on the graph is an estimate when a step's cost in it is", (
   assert.equal(s["flow:desk:daily"]?.costEstimated, true);
 });
 
+test("a finished run read from the index keeps the mark on the graph", () => {
+  const read = runFromSummary(summarizeRun(run(step("a", 0.01, { costEstimated: true }))));
+  const s = nodeStats([{ ...read, workspace: "desk" }], Date.parse("2026-12-24T01:00:00Z"), 864e5);
+  assert.equal(s["agent:desk:a"]?.costEstimated, true);
+});
+
 test("the API's shapes name costEstimated beside costUsd", () => {
   type S = { properties?: Record<string, S>; items?: S };
   const agent = (Run as S).properties!.agents!.items!;
   assert.ok(agent.properties!.costEstimated && agent.properties!.tries!.items!.properties!.costEstimated);
+  assert.ok((Run as S).properties!.costEstimated, "the runs list's own figure");
   const missing: string[] = [];
   const walk = (s: unknown, at: string): void => {
     if (!s || typeof s !== "object") return;
