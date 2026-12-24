@@ -1076,6 +1076,7 @@
   "page": {
     "7Days": "7 days",
     "aFlowIsANumberedList": "A flow is a numbered list of agents in flows/, one per line, in the patterns you write.",
+    "askAiToBuildIt": "Ask AI to build it",
     "agents": "Agents",
     "ago": "{label} {fmtSpan} ago",
     "allAgents": "All agents",
@@ -1092,7 +1093,6 @@
     "next2": "Next",
     "noAgentsYet": "No agents yet.",
     "noFlowsYet": "No flows yet",
-    "otherWaysToStart": "Other ways to start",
     "recentRuns": "Recent runs",
     "run": "Run",
     "runByHand": "Run by hand",

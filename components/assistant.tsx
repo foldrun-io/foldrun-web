@@ -25,7 +25,7 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Input, Textarea } from "@foldrun/ui/react/input";
 import { useVocabulary } from "@/components/smart-textarea";
 import { Select } from "@foldrun/ui/react/select";
-import { Chip } from "@foldrun/ui/react/page";
+import { Callout, Chip } from "@foldrun/ui/react/page";
 import { cn } from "@foldrun/ui/react/cn";
 import { Markdown } from "@/components/markdown";
 import { useCan, needs } from "@/components/role";
@@ -430,6 +430,24 @@ function AssistantPanel({
     }
   }, [key, messages, files, issues, conversation, setup, flow]);
 
+  // A save here is never refused for a linked repository, but its next push
+  // puts the repository's files back: said before Save, not after.
+  const [follows, setFollows] = useState<{ repo: string; branch: string } | null>(null);
+  const proposes = files.length > 0;
+  useEffect(() => {
+    if (!proposes) return;
+    let live = true;
+    fetch(`/v1/projects/${encodeURIComponent(workspace)}/repo`, { headers })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: { link?: { repo: string; branch: string; deployOnPush?: boolean } | null } | null) => {
+        if (live) setFollows(b?.link && b.link.deployOnPush !== false ? b.link : null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [proposes, workspace, headers]);
+
   // The listener below is set once; this is the send of the latest render.
   const latestSend = useRef<(text: string) => Promise<void>>(async () => {});
 
@@ -775,6 +793,7 @@ function AssistantPanel({
                 </button>
               )}
             </div>
+            {follows && <Callout size="sm" tone="warning">{$t("components.assistant.nextPushReplaces", { repo: follows.repo, branch: follows.branch })}</Callout>}
             {saveError && (
               <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">
                 {saveError}
@@ -1181,7 +1200,7 @@ function ProposedFile({
 }
 
 /** A button that opens the assistant with a message started for the person. */
-export function AskAiButton({ prompt, label, title, variant = "secondary" }: { prompt?: string; label: string; title?: string; variant?: "minimal" | "secondary" }) {
+export function AskAiButton({ prompt, label, title, variant = "secondary" }: { prompt?: string; label: string; title?: string; variant?: "minimal" | "secondary" | "primary" }) {
   const mayWrite = useCan("project:write");
   return (
     <Tooltip label={mayWrite ? title : needs("project:write")}>
@@ -1190,7 +1209,7 @@ export function AskAiButton({ prompt, label, title, variant = "secondary" }: { p
           type="button"
           disabled={!mayWrite}
           onClick={() => openAssistant(prompt)}
-          className={variant === "minimal" ? buttonVariants({ variant: "ghost", size: "xs" }) : buttonVariants({ variant: "secondary" })}
+          className={variant === "minimal" ? buttonVariants({ variant: "ghost", size: "xs" }) : buttonVariants({ variant })}
         >
           {label}
         </button>

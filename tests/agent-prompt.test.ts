@@ -112,8 +112,8 @@ const html = (role: "owner" | "editor" | "viewer", el: ReturnType<typeof createE
 test("the card: open to who can use it, off with the reason to who cannot", () => {
   const owner = html("owner", createElement(AgentPrompt));
   assert.match(owner, /Copy prompt/);
-  assert.match(owner, /What should it do\?/);
   assert.match(owner, /See the prompt/);
+  assert.doesNotMatch(owner, /<textarea/, "no second box: the words are typed once, on the first screen");
   const viewer = html("viewer", createElement(AgentPrompt));
   assert.doesNotMatch(viewer, /Copy prompt/);
   assert.match(viewer, /You cannot make projects here/);
@@ -134,8 +134,12 @@ test("a name that is taken is said, and left out of the prompt; every place that
 
 test("a new project's prompt looks for the name first, and never answers the CLI's question itself", () => {
   const text = agentPrompt({ app: APP.foldrun, project: "news-desk" });
-  assert.match(text, /3\. Run `foldrun projects`\. If `news-desk` is there, ask me for another name, unless I meant that project: then run `foldrun pull news-desk`/);
+  assert.match(text, /3\. Run `foldrun projects`\. If `news-desk` is there, ask me for another name, or, if I meant that project, run `foldrun pull news-desk` in an empty folder/);
   assert.match(text, /Never add `--yes` yourself/);
+  // It may have been changed in the browser since: the CLI stops and names pull, and the next change starts with one.
+  assert.match(text, /If it stops, pull if it says so, or show me what it would delete or replace/);
+  assert.match(text, /8\..*Ask AI: run `foldrun pull news-desk` before your next change/);
+  for (const [brand, lang] of PAGES) assert.match(as(brand, lang, () => agentPrompt({ app: APP[brand] })), new RegExp(`(8|۸)\\..*\`${brand === "foldrun" ? "foldrun" : "koder"} pull NAME\``), `${brand} ${lang}`);
   assert.doesNotMatch(text, /sends nothing/);
 });
 
@@ -147,8 +151,23 @@ test("the Persian words for an admin are the dashboard's", () => {
 });
 
 test("it is on the first screen, in the New project dialog and on a project with no flow", () => {
-  assert.match(html("owner", createElement(Want, { tenant: "t", hasProjects: false })), /data-agent-prompt/);
+  // One box, two buttons: Start gives the words to the assistant, the quiet one copies them; empty, it still copies.
+  const first = html("owner", createElement(Want, { tenant: "t", hasProjects: false }));
+  assert.equal(first.match(/<textarea/g)?.length, 1);
+  assert.match(first, /<button[^>]*disabled=""[^>]*>Start<\/button>/);
+  assert.match(first, /<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*Copy as a prompt for my coding agent<\/button>/);
+  assert.match(first, /Ask AI builds it here and uses credits\. Your own coding agent builds it on your computer, and only runs use credits/);
+  const editor = html("editor", createElement(Want, { tenant: "t", hasProjects: true }));
+  assert.match(editor, /<textarea/);
+  assert.doesNotMatch(editor, /Copy as a prompt/, "the prompt makes a project, which an editor may not");
   const src = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   assert.match(src("components/create.tsx"), /starter === "new" && <AgentPrompt project=\{name\} names=\{names\} \/>/);
-  assert.match(src("app/dashboard/[workspace]/page.tsx"), /<AgentPrompt project=\{workspace\} exists \/>/);
+  const empty = src("app/dashboard/[workspace]/page.tsx");
+  assert.match(empty, /<AskAiButton variant="primary"[\s\S]*newFlow[\s\S]*<AgentPrompt project=\{workspace\} exists \/>[\s\S]*agent-prompt\.card\.who/);
+});
+
+test("a save in a project that follows a repository says the next push replaces it", () => {
+  const src = fs.readFileSync(new URL("../components/assistant.tsx", import.meta.url), "utf8");
+  assert.match(src, /setFollows\(b\?\.link && b\.link\.deployOnPush !== false \? b\.link : null\)/, "the deploy's own rule for nextPushReplaces");
+  assert.ok(src.indexOf('$t("components.assistant.nextPushReplaces"') < src.indexOf("onSave={() => void save([f])}"), "said before Save");
 });

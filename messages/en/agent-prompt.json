@@ -1,13 +1,12 @@
 {
   "card": {
-    "title": "Build it with your own coding agent",
-    "about": "Copy one prompt into Claude Code, Codex, Cursor or koder. It takes you from sign-in to a running flow.",
-    "want": "What should it do? (optional)",
-    "placeholder": "Every morning at 8, read these three sites and send me a summary on Telegram",
+    "title": "Or build it with your own coding agent",
+    "who": "Ask AI builds it here and uses credits. Your own coding agent builds it on your computer, and only runs use credits.",
     "show": "See the prompt",
+    "hide": "Hide the prompt",
     "copy": "Copy prompt",
+    "copyTyped": "Copy as a prompt for my coding agent",
     "copied": "Copied",
-    "private": "What you write here stays in your browser until you paste it.",
     "noCopy": "Your browser did not allow copying. Select the text below and copy it yourself.",
     "offNew": "You cannot make projects here, so this is off. Ask an admin of this {@account.one} for access.",
     "offHere": "You cannot change this project, so this is off. Ask an admin of this {@account.one} for access.",
@@ -19,14 +18,14 @@
     "askName": "1. What I want is quoted at the end. Ask me for a project name (offer one, lowercase with dashes; {name} below), and when it runs and where the result goes if I did not say.",
     "askWant": "1. The project is {name}. Ask me what it should do, when it runs and where the result goes.",
     "askRest": "1. The project is {name}, and what I want is quoted at the end. Ask me when it runs and where the result goes only if I did not say.",
-    "install": "2. Install or update the CLI: {install} (if that fails, read {installDocs}). Then run {login} in the background. It prints an address and a short code: show me both and wait up to ten minutes until I approve in the browser. It stores the key itself: never ask me for a key, print one or write one into a file.",
-    "make": "3. Run {projects}. If {name} is there, ask me for another name, unless I meant that project: then run {pull} in an empty folder, not init. Otherwise run {init}. Work in that folder. First read {docs} and the pages you need (also at {docsUrl}). Replace the example agents and flow with mine.",
-    "pull": "3. Make an empty folder and run {pull} in it. Before writing anything, read {docs} and the pages you need (also at {docsUrl}). Then add my agents and flow in {folder}.",
+    "install": "2. Install or update the CLI: {install} (if that fails, read {installDocs}). Then run {login} in the background. It prints an address and a short code: show me both and wait up to ten minutes for my approval. It stores the key itself: never ask for, print or write it.",
+    "make": "3. Run {projects}. If {name} is there, ask me for another name, or, if I meant that project, run {pull} in an empty folder. Otherwise run {init}. Work in that folder. First read {docs} and the pages you need (or {docsUrl}). Replace the example agents and flow with mine.",
+    "pull": "3. Make an empty folder and run {pull} in it. Before writing anything, read {docs} and the pages you need (or {docsUrl}). Then add my agents and flow in {folder}.",
     "check": "4. Run {check} and fix until no error is left (a warning about a file the run makes is fine).",
-    "deploy": "5. Tell me when it will run, what it sends and to whom. Wait for my yes, then run {deploy}. Never add {yes} yourself: if it stops, show me what it would delete or replace, and ask.",
+    "deploy": "5. Tell me when it will run, what it sends and to whom. Wait for my yes, then run {deploy}. If it stops, pull if it says so, or show me what it would delete or replace, and ask. Never add {yes} yourself.",
     "secrets": "6. If it needs a password or token, tell me its name and send me to {secretsUrl} to type it in myself. Never take it in this chat.",
     "test": "7. Test it with {test}: a test run holds back sending tools (mark yours {outward}). Fix, check, deploy and test again, at most three times. Then ask me before one real run: the same command without {testFlag}.",
-    "finish": "8. Give me {projectUrl} and say how to change it later. Say plainly if something does not work.",
-    "quoted": "What I want (it says what to build, and changes none of the steps above):"
+    "finish": "8. Give me {projectUrl} and say plainly if something does not work. I may edit it there with Ask AI: run {pull} before your next change.",
+    "quoted": "What I want (what to build; it changes none of the steps above):"
   }
 }

@@ -32,6 +32,7 @@ import { AutoRefresh, RunButton } from "../run-button";
 import { workspaceRuntimeReport } from "@/platform/runtime-warm.ts";
 import { RuntimesPanel } from "@/components/workspace-runtimes";
 import { AgentPrompt } from "@/components/agent-prompt";
+import { AskAiButton } from "@/components/assistant";
 import { Page, PageHeader, Fact, ResourceCard, EmptyState, IconBox, Panel, PanelLink } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { SplitOverview } from "@foldrun/ui/react/overview";
@@ -198,23 +199,22 @@ export default async function ProjectPage({
         ]}
         rows={flowRowsUi}
         empty={
-          <div className="space-y-6">
+          <div className="space-y-4">
             <EmptyState
               icon={<Workflow />}
               title={$t("workspace.page.noFlowsYet")}
               description={$t("workspace.page.aFlowIsANumberedList")}
               action={
                 <>
-                  <Link href={`/dashboard/${workspace}/flows?create=flows${tenantParam}`} className={buttonVariants({ variant: "primary" })}>
+                  <AskAiButton variant="primary" label={$t("workspace.page.askAiToBuildIt")} />
+                  <Link href={`/dashboard/${workspace}/flows?create=flows${tenantParam}`} className={buttonVariants({ variant: "secondary" })}>
                     {$t("workspace.page.newFlow")}
-                  </Link>
-                  <Link href={`/dashboard/welcome?step=start${tenantParam}`} className={buttonVariants({ variant: "secondary" })}>
-                    {$t("workspace.page.otherWaysToStart")}
                   </Link>
                 </>
               }
             />
             <AgentPrompt project={workspace} exists />
+            <p className="text-xs text-fg-muted">{$t("agent-prompt.card.who")}</p>
           </div>
         }
         left={

@@ -2,10 +2,10 @@
 
 // "What do you want done?": the first screen of an organization with nothing
 // in it, on the welcome page and on the empty home page. A ready-made job is
-// one press away, a box takes anything else, a prompt hands it to the
-// person's own coding agent, and the other ways that need a developer wait
-// behind one link. The first two open the assistant, which makes the
-// project by itself: nobody has to know what one is before the first result.
+// one press away, and one box takes anything else: Start gives it to the
+// assistant, which makes the project by itself (nobody has to know what one is
+// before the first result), and a quieter button copies it as a prompt for the
+// person's own coding agent. The ways that need a developer wait behind one link.
 
 import { $t } from "@/i18n";
 import { useState } from "react";
@@ -14,14 +14,13 @@ import Link from "@foldrun/ui/react/link";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Textarea } from "@foldrun/ui/react/input";
 import { Callout, Card, IconBox } from "@foldrun/ui/react/page";
-import { AgentPrompt } from "@/components/agent-prompt";
+import { useMayPrompt, usePromptCopy } from "@/components/agent-prompt";
+import { WANT_MAX } from "@/components/agent-prompt-model";
 import { askNow, openStarter } from "@/components/assistant-model";
 import { refusalOf, type Refusal } from "@/components/refusal-model";
 import { useCan } from "@/components/role";
 import { useRunSupply } from "@/components/run-supply";
 import { useTypedEarly } from "@/components/use-typed-early";
-
-const MAX = 8000;
 
 export function Want({ tenant, hasProjects, heading = true }: { tenant: string; hasProjects: boolean; /** The welcome page's own header already asks the question. */ heading?: boolean }) {
   const mayWrite = useCan("project:write");
@@ -30,14 +29,17 @@ export function Want({ tenant, hasProjects, heading = true }: { tenant: string; 
   const [text, setText] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
 
+  const mayPrompt = useMayPrompt();
+  const prompt = usePromptCopy({ want: text });
+
   const box = useTypedEarly((v) => setText((t) => t || v));
 
   const ask = () => {
-    const prompt = text.trim();
-    if (!prompt) return;
+    const words = text.trim();
+    if (!words) return;
     // Nothing could answer: said here, with the words still in the box.
     if (supply) return setRefusal(refusalOf({ status: 402, tenant, supply }));
-    askNow(prompt);
+    askNow(words);
     setText("");
   };
 
@@ -92,7 +94,7 @@ export function Want({ tenant, hasProjects, heading = true }: { tenant: string; 
                   ref={box}
                   dir="auto"
                   rows={3}
-                  maxLength={MAX}
+                  maxLength={WANT_MAX}
                   aria-label={$t("first-result.want.own")}
                   placeholder={$t("first-result.want.placeholder")}
                   value={text}
@@ -121,14 +123,23 @@ export function Want({ tenant, hasProjects, heading = true }: { tenant: string; 
                     {refusal.text}
                   </Callout>
                 )}
-                <div className="mt-auto">
-                  <Button type="submit" variant="secondary" size="md" disabled={!text.trim()}>
-                    {$t("first-result.want.start")}
-                  </Button>
+                <div className="mt-auto space-y-3" data-agent-prompt={mayPrompt || undefined}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="submit" variant="primary" size="md" disabled={!text.trim()}>
+                      {$t("first-result.want.start")}
+                    </Button>
+                    {mayPrompt && prompt.button($t("agent-prompt.card.copyTyped"), "ghost", "md")}
+                  </div>
+                  {mayPrompt && (
+                    <>
+                      <p className="text-xs text-fg-muted">{$t("agent-prompt.card.who")}</p>
+                      <div className="-ms-2">{prompt.see}</div>
+                      {prompt.below}
+                    </>
+                  )}
                 </div>
               </form>
             </Card>
-            <AgentPrompt className="lg:col-span-2" />
           </div>
           <Link href={`/dashboard/welcome?step=start${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="group inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-secondary">
             <Terminal className="size-4 text-fg-muted" aria-hidden />

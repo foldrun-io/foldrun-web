@@ -1,41 +1,39 @@
 "use client";
 
 // "Build it with your own coding agent": one prompt to copy, the same on the
-// first screen, in the New project dialog and on a project with no flow yet.
+// first screen (beside its box), in the New project dialog and on a project
+// with no flow yet (one line each).
 
 import { $t } from "@/i18n";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Bot, Check, Copy } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
-import { Disclosure } from "@foldrun/ui/react/disclosure";
-import { Textarea, labelClass } from "@foldrun/ui/react/input";
-import { Callout, Card, IconBox } from "@foldrun/ui/react/page";
-import { agentPrompt, WANT_MAX } from "@/components/agent-prompt-model";
+import { Callout } from "@foldrun/ui/react/page";
+import { agentPrompt } from "@/components/agent-prompt-model";
 import { useCan } from "@/components/role";
-import { useTypedEarly } from "@/components/use-typed-early";
 
-export function AgentPrompt({
-  project,
-  exists = false,
-  names = [],
-  className = "",
-}: {
+interface Facts {
   /** The project's name, when it is known. */
   project?: string;
   /** The project is there already; otherwise the prompt makes it. */
   exists?: boolean;
   /** Names the organization's projects have: a new one cannot take them. */
   names?: string[];
-  className?: string;
-}) {
+  /** What was typed in the box beside it. */
+  want?: string;
+}
+
+/** Whether this person may do what the prompt tells their agent to. */
+export function useMayPrompt(exists = false): boolean {
   const mayWrite = useCan("project:write");
   const mayCreate = useCan("project:manage");
-  const off = !mayWrite || (!exists && !mayCreate);
-  const [want, setWant] = useState("");
+  return mayWrite && (exists || mayCreate);
+}
+
+/** The copy button, "See the prompt", and what they show under them. */
+export function usePromptCopy({ project, exists = false, names = [], want }: Facts) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<"idle" | "copied" | "refused">("idle");
-  const id = useId();
-  const box = useTypedEarly((v) => setWant((t) => t || v));
 
   // Made in the browser, when it is asked for: the address is this page's own.
   // A name that is taken is left out, so the coding agent asks for another.
@@ -52,67 +50,60 @@ export function AgentPrompt({
     }
   };
 
+  return {
+    button: (label: string, variant: "secondary" | "ghost", size: "xs" | "md") => (
+      <Button type="button" variant={variant} size={size} onClick={() => void copy()} aria-live="polite">
+        {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
+        {state === "copied" ? $t("agent-prompt.card.copied") : label}
+      </Button>
+    ),
+    see: (
+      <Button type="button" variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? $t("agent-prompt.card.hide") : $t("agent-prompt.card.show")}
+      </Button>
+    ),
+    below: (
+      <>
+        {taken && (
+          <Callout size="sm" tone="warning" role="status">
+            {$t("agent-prompt.card.taken", { name: taken })}
+          </Callout>
+        )}
+        {state === "refused" && (
+          <Callout size="sm" tone="danger" role="alert">
+            {$t("agent-prompt.card.noCopy")}
+          </Callout>
+        )}
+        {open && (
+          // Words, not code: a <pre> is always left to right on a Persian page.
+          <div data-prompt-text dir="auto" tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-sunken p-3 text-[13px] leading-relaxed text-fg">
+            {text()}
+          </div>
+        )}
+      </>
+    ),
+  };
+}
+
+/** The prompt in one line: what it is, see it, copy it. */
+export function AgentPrompt({ project, exists = false, names }: Omit<Facts, "want">) {
+  const may = useMayPrompt(exists);
+  const prompt = usePromptCopy({ project, exists, names });
   return (
-    <Card data-agent-prompt className={`flex flex-col gap-4 p-5 ${className}`}>
-      <div className="flex items-start gap-3">
-        <IconBox>
-          <Bot />
-        </IconBox>
-        <div className="min-w-0 space-y-1">
-          <h3 className="font-medium text-fg">{$t("agent-prompt.card.title")}</h3>
-          <p className="text-sm text-fg-muted">{$t("agent-prompt.card.about")}</p>
-        </div>
+    <div data-agent-prompt className="space-y-3">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="me-auto flex items-center gap-2 text-[13px] text-fg-secondary">
+          <Bot className="size-4 shrink-0 text-fg-muted" aria-hidden />
+          {$t("agent-prompt.card.title")}
+        </span>
+        {may && (
+          <span className="flex flex-wrap items-center gap-1">
+            {prompt.see}
+            {prompt.button($t("agent-prompt.card.copy"), "secondary", "xs")}
+          </span>
+        )}
       </div>
-      {off ? (
-        <Callout size="sm">{exists ? $t("agent-prompt.card.offHere") : $t("agent-prompt.card.offNew")}</Callout>
-      ) : (
-        <>
-          <div>
-            <label htmlFor={id} className={labelClass}>
-              {$t("agent-prompt.card.want")}
-            </label>
-            <Textarea
-              id={id}
-              ref={box}
-              dir="auto"
-              rows={2}
-              maxLength={WANT_MAX}
-              placeholder={$t("agent-prompt.card.placeholder")}
-              value={want}
-              onChange={(e) => {
-                setWant(e.target.value);
-                setState("idle");
-              }}
-              className="mt-1.5 w-full resize-none"
-            />
-          </div>
-          {taken && (
-            <Callout size="sm" tone="warning" role="status">
-              {$t("agent-prompt.card.taken", { name: taken })}
-            </Callout>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" size="md" onClick={() => void copy()} aria-live="polite">
-              {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
-              {state === "copied" ? $t("agent-prompt.card.copied") : $t("agent-prompt.card.copy")}
-            </Button>
-            <span className="text-xs text-fg-muted">{$t("agent-prompt.card.private")}</span>
-          </div>
-          {state === "refused" && (
-            <Callout size="sm" tone="danger" role="alert">
-              {$t("agent-prompt.card.noCopy")}
-            </Callout>
-          )}
-          <Disclosure open={open} onOpenChange={setOpen} summary={$t("agent-prompt.card.show")} summaryClassName="text-sm text-fg-muted hover:text-fg">
-            {open && (
-              // Words, not code: a <pre> is always left to right on a Persian page.
-              <div data-prompt-text dir="auto" tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-sunken p-3 text-[13px] leading-relaxed text-fg">
-                {text()}
-              </div>
-            )}
-          </Disclosure>
-        </>
-      )}
-    </Card>
+      {may ? prompt.below : <Callout size="sm">{exists ? $t("agent-prompt.card.offHere") : $t("agent-prompt.card.offNew")}</Callout>}
+    </div>
   );
 }
