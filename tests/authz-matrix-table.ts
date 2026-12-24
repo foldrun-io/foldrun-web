@@ -430,7 +430,7 @@ export const TABLE: Row[] = [
   ["GET", "/v1/projects/{workspace}/sessions/{context}/trust", "viewer", { ok: [200, 403, 409, 503] }],
   ["POST", "/v1/projects/{workspace}/sessions/{context}/trust", "editor", { ok: [200, 400, 403, 409, 503] }],
   ["DELETE", "/v1/projects/{workspace}/sessions/{context}/trust", "editor", { ok: [200, 400, 403, 409, 503] }],
-  ["POST", "/v1/projects/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],
+  ["POST", "/v1/projects/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 404, 409, 503] }],
   ["POST", "/v1/projects/{workspace}/runs/{runId}/promote", "editor"],
   ["POST", "/v1/projects/{workspace}/runs/{runId}/rerun", "editor"],
   ["POST", "/v1/projects/{workspace}/runs/{runId}/stop", "editor"],

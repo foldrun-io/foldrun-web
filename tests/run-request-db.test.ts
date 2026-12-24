@@ -69,6 +69,22 @@ async function dbOnlyScenarios() {
     assert.equal(again.replayed, true);
   });
 
+  await test("a start that died after its session messages were bound, before its run: made again, it carries them; no other turn may (FOL-467)", async () => {
+    const { sendSessionMessage, claimSessionMessages, bindSessionMessages } = await import("@/platform/session-messages");
+    const request = "req-recover-000002";
+    const id = newRunId();
+    await rr.reserveRequest(TENANT, "desk", request, id, { ...who, contextId: "code-died" });
+    const m = await sendSessionMessage({ tenant: TENANT, workspace: "desk", context: "code-died", sender: "key:k", senderName: "Ana", text: "the port is 8080" });
+    await claimSessionMessages(TENANT, "desk", "code-died", [m.id], "claim-died");
+    await bindSessionMessages(TENANT, "claim-died", id, 1);
+    const other = await start("desk", { task: "p", context: "code-died", messages: [m.id] });
+    assert.equal(other.status, 409, "another turn is refused");
+    const rec = await start("desk", { task: "p", context: "code-died", messages: [m.id], request });
+    assert.equal(rec.status, 200, await rec.clone().text());
+    assert.equal((await rec.json()).runId, id);
+    assert.deepEqual(readRun(TENANT, "desk", id)!.sessionMessages?.map((x) => x.id), [m.id]);
+  });
+
   await test("a stale holder of the request lock cannot write the run once another took the lock over", async () => {
     const { requestLockName } = await import("@/platform/run-lookup.ts");
     const { writeRun } = await import("@/lib/store");

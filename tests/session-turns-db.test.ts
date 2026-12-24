@@ -137,4 +137,34 @@ test("session: true admits the session's owner only; replies are confirmed on ev
   assert.equal((await start(anaKey, { task: "x", context: "code-ana1", messages: [clean.message.id], test: true })).status, 400);
   const waiting = await (await messages.GET(req("GET", anaKey, `${M("code-ana1")}?waiting=1`), sp("code-ana1"))).json();
   assert.ok(waiting.messages.some((m: { id: string }) => m.id === clean.message.id), "the refused starts claimed nothing");
+
+  // The sender is told the truth (FOL-611): whose yes it waits for and until when; refused, and nothing stored, when nobody could read it.
+  assert.deepEqual(clean.delivery, { state: "waiting", for: { name: ana.email, you: true }, until: new Date(Date.parse(clean.message.at) + 30 * 86_400_000).toISOString() });
+  const toAna = await (await messages.POST(req("POST", bobKey, M("code-ana1"), { text: "hi", from: "code-bob1" }), sp("code-ana1"))).json();
+  assert.deepEqual(toAna.delivery.for, { name: ana.email, you: false });
+  // An outside agent's return address, known once it has sent; a reply to it waits for whoever continues it.
+  await messages.POST(req("POST", bobKey, M("code-ana1"), { text: "hi", from: "claude-desk-k3x9" }), sp("code-ana1"));
+  const reply = await messages.POST(req("POST", anaKey, M("claude-desk-k3x9"), { text: "hello" }), sp("claude-desk-k3x9"));
+  assert.equal(reply.status, 201);
+  assert.equal((await reply.json()).delivery.for, null);
+  // One that is nowhere, one in another project and one of another organization are refused in the same words.
+  const { registerSession } = await import("@/platform/code-sessions");
+  await registerSession({ tenant: TENANT, workspace: "secret-plans", context: "code-hid1", owner: ana.id });
+  await registerSession({ tenant: `${TENANT}x`, workspace: "desk", context: "code-hid2", owner: "someone" });
+  const words = new Set<string>();
+  for (const id of ["code-non1", "code-hid1", "code-hid2"]) {
+    const no = await messages.POST(req("POST", bobKey, M(id), { text: "anyone?", from: "code-bob1" }), sp(id));
+    assert.equal(no.status, 404, id);
+    const said = await no.json();
+    assert.equal(said.code ?? said.error?.code, "session_unknown");
+    words.add(JSON.stringify({ ...said, request_id: undefined }).replaceAll(id, "X"));
+    assert.deepEqual((await (await messages.GET(req("GET", bobKey, M(id)), sp(id))).json()).messages, [], "nothing stored");
+  }
+  assert.equal(words.size, 1, [...words].join("\n"));
+  // The project's sessions, laptop-only ones too, with whose they are (FOL-437); none of another project.
+  const sessions = await import("../app/v1/projects/[workspace]/sessions/route.ts");
+  const list = await (await sessions.GET(req("GET", bobKey, "/v1/projects/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) })).json();
+  assert.deepEqual(list.registered.map((x: { context: string; by: string; mine: boolean }) => [x.context, x.by, x.mine]).sort(), [["code-ana1", ana.email, false], ["code-ana2", ana.email, false], ["code-bob1", bob.email, true]]);
+  const { db } = await import("@/platform/db.ts");
+  await db()!.query("DELETE FROM code_sessions WHERE tenant = ANY($1)", [[TENANT, `${TENANT}x`]]);
 });

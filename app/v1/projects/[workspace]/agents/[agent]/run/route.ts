@@ -232,7 +232,8 @@ async function postOnce(
       let left: string[] = [];
       if (messageIds?.length && context) {
         const token = `claim-${crypto.randomUUID()}`;
-        const { taken, refused } = await claimSessionMessages(tenant, workspace, context, messageIds, token);
+        // `id`: a start recovered under its request id takes again what its first attempt had bound to that run (FOL-467).
+        const { taken, refused } = await claimSessionMessages(tenant, workspace, context, messageIds, token, id);
         if (refused.length) {
           await freeSessionMessages(tenant, token);
           return { refusal: refuseWith(`${refused.length === 1 ? "a message is" : `${refused.length} messages are`} no longer waiting for ${context} — read them again (GET …/sessions/${context}/messages?waiting=1); nothing was started`, 409, { refused }) };

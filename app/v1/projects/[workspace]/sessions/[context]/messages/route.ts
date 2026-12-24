@@ -9,8 +9,9 @@ import { versionedJson } from "@/server/api-version";
 // lets a caller join the conversation by its id. Reading needs a member.
 
 import { NextRequest, NextResponse } from "next/server";
-import { cliLoginPerson, errorResponse, requirePermission, requireTenant, refuse } from "@/server/api";
-import { sessionOwner } from "@/platform/code-sessions";
+import { cliLoginPerson, errorResponse, requirePermission, requireTenant, refuse, refuseWith } from "@/server/api";
+import { NoRecipient, recipientOf, sessionOwner } from "@/platform/code-sessions";
+import { memberNames } from "@/server/member-names";
 import { requireWorkspace } from "@/lib/storage";
 import { workspaceDir } from "@/lib/store";
 import fs from "node:fs";
@@ -18,6 +19,7 @@ import { jsonObject } from "@/server/body";
 import { idempotent } from "@/server/idempotency";
 import { contextIdProblem } from "@/lib/conversation";
 import {
+  KEEP_DAYS,
   listSentSessionMessages,
   listSessionThread,
   listSessionMessages,
@@ -32,6 +34,7 @@ type Ctx = { params: Promise<{ workspace: string; context: string }> };
 function known(err: unknown): NextResponse | null {
   if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);
   if (err instanceof TooManyWaiting) return refuse(err.message, 409);
+  if (err instanceof NoRecipient) return refuseWith(err.message, err.status, { code: err.code });
   return null;
 }
 
@@ -92,14 +95,16 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     // A clean report is kept only from a session its sender owns: an id nobody registered proves nothing about who sent
     // it, so a later registration never makes an earlier message eligible for unasked delivery (FOL-466, Codex).
     let ownSession = false;
+    const person = actor.kind === "user" ? actor.id : (await cliLoginPerson(tenant, actor))?.id;
     if (fromContext) {
       const owner = await sessionOwner(tenant, workspace, fromContext);
       if (owner) {
-        const person = actor.kind === "user" ? actor.id : (await cliLoginPerson(tenant, actor))?.id;
         if (person !== owner) return refuse(`from: session ${fromContext} belongs to someone else`, 403);
         ownSession = true;
       }
     }
+    // Who would read it here (FOL-611): refused, and nothing stored, when nobody could.
+    const reader = await recipientOf(tenant, workspace, context);
     const message = await sendSessionMessage({
       tenant,
       workspace,
@@ -113,7 +118,13 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       text: (body.text as string).trim(),
       stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)),
     });
-    return versionedJson(req, { ok: true, message }, { status: 201 });
+    // Stored is not read: who it waits for, and until when. `run` or `usedAt` on the message (?sent=1) says it was read.
+    const delivery = {
+      state: "waiting" as const,
+      for: reader.owner === null ? null : { name: await memberNames(tenant)(reader.owner), you: reader.owner === person },
+      until: new Date(Date.parse(message.at) + KEEP_DAYS * 86_400_000).toISOString(),
+    };
+    return versionedJson(req, { ok: true, message, delivery }, { status: 201 });
   } catch (err) {
     return known(err) ?? errorResponse(err);
   }
