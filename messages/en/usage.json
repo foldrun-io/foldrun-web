@@ -196,6 +196,6 @@
     "atLeast": "at least {minimum}",
     "platformToolsNote": "A failed call is free, and so is a file read again: its text is kept. Extract is charged for the pages and minutes it read.",
     "sandboxDisk": "Sandbox disk",
-    "creditBalance": "Credits"
+    "creditsLeft": "Credits"
   }
 }
