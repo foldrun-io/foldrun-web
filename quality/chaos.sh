@@ -19,6 +19,8 @@ healthy() { for _ in $(seq 1 90); do curl -fsS "$QUALITY_URL/v1/healthz" >/dev/n
 slow() { QUALITY_MODEL_URL="$1" bash "$QUALITY_DIR/stack.sh" compose up -d --wait platform >/dev/null 2>&1; healthy; }
 trap 'slow http://fake-model:8080/model' EXIT
 slow http://fake-model:8080/slow-model/20000
+# Three at once fit a team with no plan on the hosted edition: it holds 2 vCPU
+# in all, and the fixture's agent takes half of one.
 runs=()
 for i in 1 2 3; do
   ans=$(api "projects/$WS/flows/hello/run" -X POST -H "idempotency-key: chaos-$i-$(date +%s)" -d '{}')

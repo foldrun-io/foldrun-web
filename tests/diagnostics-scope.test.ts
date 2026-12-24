@@ -42,6 +42,16 @@ for (const [name, route, url] of [
   });
 }
 
+test("the API's schema names every field a call row answers with, requestId and traceId among them (FOL-510)", async () => {
+  const { gatewayCalls } = await import("../../foldrun-platform/src/schema.ts");
+  const { SHAPES } = await import("../server/openapi-shapes/platform.ts");
+  type Schema = { properties: Record<string, Schema>; items: Schema };
+  const calls = (SHAPES["GET /v1/organization/diagnostics/calls"]!.response as unknown as Schema).properties.calls!.items.properties;
+  const columns = Object.entries(gatewayCalls).filter(([, c]) => c && typeof c === "object" && "columnType" in c).map(([name]) => name);
+  assert.ok(columns.includes("requestId"), "the row's columns are read");
+  assert.deepEqual(columns.filter((c) => !(c in calls)), []);
+});
+
 test("FOL-650: the Diagnostics page answers a scoped member before it reads any call", () => {
   const page = fs.readFileSync(new URL("../app/dashboard/diagnostics/page.tsx", import.meta.url), "utf8");
   const gate = page.indexOf("if ((await viewerScope()) !== null) return");
