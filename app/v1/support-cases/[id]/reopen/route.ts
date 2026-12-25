@@ -8,7 +8,7 @@ import { reopenCase } from "@/platform/support-cases";
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { who, actor } = await caseCaller(req, true);
-    const slow = await limited(req, who);
+    const slow = await limited(who);
     if (slow) return slow;
     const { case: opened, changed } = await reopenCase(who, (await ctx.params).id);
     if (changed) {

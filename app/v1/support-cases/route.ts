@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiError } from "@/server/api";
 import { audit } from "@/server/audit";
 import { idempotent } from "@/server/idempotency";
-import { caseBody, caseCaller, caseRefused, limited, tellSupport } from "@/server/support-cases";
+import { caseBody, caseCaller, caseRefused, forNow, limited, tellSupport } from "@/server/support-cases";
 import { CASE_LIMITS, CASE_STATUSES, listCases, newCaseInput, oneOfCase, openCase } from "@/platform/support-cases";
 
 export async function GET(req: NextRequest) {
@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
     try {
       const { who, actor } = await caseCaller(req, true);
       const input = newCaseInput(await caseBody(req));
-      const slow = await limited(req, who);
-      if (slow) return slow;
+      const slow = await limited(who);
+      if (slow) return forNow(req, slow);
       const opened = await openCase(who, input);
       await audit("case.opened", { actor: actor.name, tenant: who.tenant, subject: opened.id, detail: { number: opened.number, severity: opened.severity } });
       await tellSupport(who, opened, input.body);

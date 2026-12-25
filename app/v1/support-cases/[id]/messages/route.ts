@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { idempotent } from "@/server/idempotency";
-import { caseBody, caseCaller, caseRefused, limited, tellSupport } from "@/server/support-cases";
+import { caseBody, caseCaller, caseRefused, forNow, limited, tellSupport } from "@/server/support-cases";
 import { addMessage, messageInput } from "@/platform/support-cases";
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -10,8 +10,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     try {
       const { who } = await caseCaller(req, true);
       const input = messageInput(await caseBody(req));
-      const slow = await limited(req, who);
-      if (slow) return slow;
+      const slow = await limited(who);
+      if (slow) return forNow(req, slow);
       const written = await addMessage(who, (await ctx.params).id, input);
       await tellSupport(who, written, input.body);
       return NextResponse.json({ case: written }, { status: 201 });

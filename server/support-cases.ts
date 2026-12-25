@@ -41,15 +41,14 @@ export async function caseCaller(req: NextRequest, write = false): Promise<{ who
   return { who: viewerOf(tenant, person ?? actor), actor };
 }
 
-/** A 429 is never kept under the Idempotency-Key: the same message sent again after Retry-After is taken then. */
-function forNow(req: NextRequest, res: NextResponse): NextResponse {
+/** For a door that keeps its answers (idempotent()): a 429 is never kept under the Idempotency-Key,
+ *  so that the same message sent again after Retry-After is taken then. */
+export function forNow(req: NextRequest, res: NextResponse): NextResponse {
   if (req.headers.get("idempotency-key")?.trim()) res.headers.set(NO_REPLAY_HEADER, "1");
   return res;
 }
-export async function limited(req: NextRequest, who: CaseViewer): Promise<NextResponse | null> {
-  const slow = await refuseWhenLimited(who.userId ? `support-case:user:${who.userId}` : `support-case:${who.tenant}:keys`, SENT_PER_HOUR, 3600);
-  return slow && forNow(req, slow);
-}
+export const limited = (who: CaseViewer): Promise<NextResponse | null> =>
+  refuseWhenLimited(who.userId ? `support-case:user:${who.userId}` : `support-case:${who.tenant}:keys`, SENT_PER_HOUR, 3600);
 
 /** The JSON body, whole or refused. */
 export async function caseBody(req: NextRequest): Promise<unknown> {
@@ -92,10 +91,10 @@ export async function tellCustomer(k: { id: string; tenant: string; userId: stri
   try {
     const member = k.userId ? await findMember(k.tenant, { id: k.userId }) : null;
     if (!member) return;
-    const brand = await teamBrand(k.tenant), name = BRAND_NAMES[brand], url = `${dashboardOf(brand)}/dashboard/help/cases/${k.id}${k.tenant === "default" ? "" : `?tenant=${encodeURIComponent(k.tenant)}`}`;
-    const m = brand === "cloudagent" ? fa.caseAnsweredMail(k.number, k.subject, start(body), url, name) : {
+    const brand = await teamBrand(k.tenant), name = BRAND_NAMES[brand], url = `${dashboardOf(brand)}/dashboard/help/cases/${k.id}`;
+    const m = brand === "cloudagent" ? fa.caseAnsweredMail(k.number, k.subject, start(body), url, name, k.tenant) : {
       subject: `${name} support answered: ${k.subject}`,
-      text: `${name} support answered your case #${k.number}, "${k.subject}":\n\n${start(body)}\n\nRead it all and answer in the dashboard:\n${url}\n`,
+      text: `${name} support answered case #${k.number} of the organization ${k.tenant}, "${k.subject}":\n\n${start(body)}\n\nRead it all and answer in the dashboard:\n${url}\n`,
     };
     const sent = await platformSend(k.tenant, member.email, m.subject, m.text, { plainLinks: true }, "account", undefined, brand);
     if (!sent.ok) throw new Error(sent.error);
