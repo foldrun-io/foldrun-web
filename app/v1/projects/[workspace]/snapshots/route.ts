@@ -102,7 +102,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
 
 const KEPT: Record<KeptReason, { says: string; status: number }> = {
   in_use: { says: "a run that has not ended works on it — stop the run, or wait for it", status: 409 },
-  shared_current: { says: "it is the shared session's code", status: 409 },
+  shared_current: { says: "it is the shared session's code, or may be what its running turn just left", status: 409 },
   moving: { says: "a project of this organization is being moved — try again when that is done", status: 409 },
   delete_failed: { says: "the file store did not answer — try again", status: 503 },
 };

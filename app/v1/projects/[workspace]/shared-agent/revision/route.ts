@@ -61,6 +61,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const out = await publishSharedRevision(tenant, workspace, { author: who.actor.id, snapshot: body.snapshot, base: body.base as number, ...(typeof body.note === "string" && body.note.trim() ? { note: body.note.trim() } : {}) });
     return NextResponse.json({ ok: true, revision: out.revision, published: Boolean(out.turn), ...(out.turn ? { turn: out.turn.id } : {}) }, { status: out.turn ? 201 : 200 });
   } catch (err) {
+    if (err instanceof SnapshotRefused) return errorResponse(new ApiError(err.message, 404));
     return (await sharedRefusal(tenant, err)) ?? errorResponse(err);
   }
 }
