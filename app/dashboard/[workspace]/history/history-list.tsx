@@ -152,7 +152,7 @@ export function HistoryList({
                     <LocalTime iso={r.at} options={{ dateStyle: "medium", timeStyle: "short" }} />
                     {r.paths.length > 1 && (
                       <>
-                        {$rich("workspace.history-history-list.files", { span: (chunks) => <span aria-hidden>{chunks}</span>, length: String(r.paths.length) })}
+                        {$rich("workspace.history-history-list.files", { span: (chunks) => <span aria-hidden>{chunks}</span>, length: r.paths.length })}
                       </>
                     )}
                   </span>

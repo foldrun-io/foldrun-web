@@ -5,6 +5,7 @@
 // that failed and why, and a box to grade one run now (POST …/evals/<e>/grade).
 // Nothing here starts a run; a grader only reads the ones that happened.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { PathRename } from "@/components/path-rename";
 import { EVAL_RESULT_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t } from "@/i18n";
@@ -24,7 +25,7 @@ import { useCan } from "@/components/role";
 import { WithEmails } from "@/components/email";
 import type { EvalInfo } from "@/lib/evals";
 import type { Grade, GradeSummary } from "@/lib/grades";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
 
@@ -66,6 +67,7 @@ export function GraderDetail({
   targetHref: string;
   missingTarget?: boolean;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const canRun = useCan("run:start");
   const [runId, setRunId] = useState("");
@@ -180,7 +182,7 @@ export function GraderDetail({
           <Stat label={$t("workspace.evals-grader-card.graded30Days")} value={String(summary.graded)} />
           <Stat label={$t("workspace.evals-grader-card.passing30Days")} value={pct(summary.rate)} />
           <Stat label={$t("workspace.evals-grader-card.failed30Days")} value={String(summary.failed)} tone={summary.failed > 0 ? "danger" : undefined} />
-          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={<>{usdDp(summary.costUsd, 4)}<EstimatedCost when={summary.costEstimated} /></>} />
+          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={<>{costAt(summary.costUsd, rate)}<EstimatedCost when={summary.costEstimated} /></>} />
         </StatGrid>
 
         {days.length > 0 && (

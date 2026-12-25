@@ -302,7 +302,7 @@ export function WorkspaceSwitcher() {
           name: w.name,
           href: `/dashboard/${w.name}${first}`,
           current: w.name === workspace,
-          meta: $t("components.topbar.agentsFlows", { agents: String(w.agents), flows: String(w.flows) }),
+          meta: $t("components.topbar.agentsFlows", { agents: w.agents, flows: w.flows }),
           avatar: w.avatar ?? null,
           square: true,
         })),

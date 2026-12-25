@@ -4,7 +4,7 @@
 
 import { $t } from "@/i18n";
 import type { RunRecord } from "@/lib/store";
-import { moneyShortAt, usdDp } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
 
 const display = (r: Pick<RunRecord, "status" | "stopRequested">) =>
   r.status === "failed" && r.stopRequested ? "stopped" : r.status;
@@ -92,12 +92,6 @@ export function alertsFor(a: AlertInput): Alert[] {
   }
   const weight = { error: 0, warn: 1, info: 2 };
   return out.sort((x, y) => weight[x.level] - weight[y.level]);
-}
-
-export function fmtMoney(usd: number): string {
-  if (usd === 0) return "$0";
-  if (usd < 0.01) return "<$0.01";
-  return usdDp(usd, 2);
 }
 
 export function fmtAgo(ms: number): string {

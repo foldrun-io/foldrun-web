@@ -80,11 +80,11 @@ function GrantStatus({ c }: { c: OAuthConnectionRow }) {
     return <p className="mt-0.5 text-xs text-danger">{$t("settings.connections.refreshFailedReconnectToFix", { slice: c.lastErrorAt?.slice(0, 10) ?? "", lastError: c.lastError ?? "" })}</p>;
   }
   if (c.status === "expired") return <p className="mt-0.5 text-xs text-danger">{$t("settings.connections.signInExpiredReconnectToFix")}</p>;
-  if (c.status === "expiring") return <p className="mt-0.5 text-xs text-warning">{$t("settings.connections.signInExpiresInDays", { daysLeft: String(c.daysLeft ?? "") })}</p>;
+  if (c.status === "expiring") return <p className="mt-0.5 text-xs text-warning">{$t("settings.connections.signInExpiresInDays", { daysLeft: c.daysLeft ?? 0 })}</p>;
   if (c.status === "no-client") return <p className="mt-0.5 text-xs text-fg-subtle">{$t("settings.connections.connectedNoSavedClientSoNo", { slice: c.connectedAt?.slice(0, 10) ?? "" })}</p>;
   return (
     <p className="mt-0.5 text-xs text-success">
-      {$t("settings.connections.signInOk2", { part: c.daysLeft !== null ? $t("settings.connections.daysLeft", { daysLeft: String(c.daysLeft) }) : "", part2: c.connectedAt ? $t("settings.connections.connected", { v0: String(c.connectedAt.slice(0, 10)) }) : "" })}
+      {$t("settings.connections.signInOk2", { part: c.daysLeft !== null ? $t("settings.connections.daysLeft", { daysLeft: c.daysLeft }) : "", part2: c.connectedAt ? $t("settings.connections.connected", { v0: String(c.connectedAt.slice(0, 10)) }) : "" })}
     </p>
   );
 }

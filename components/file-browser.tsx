@@ -9,6 +9,8 @@
 // text. ←/→ step through what is listed; drop files on the list (or on a
 // desk's row) to upload them there.
 
+import { useCreditsRate } from "@/components/credits-rate";
+import { costAt } from "@/components/money";
 import { PathRename } from "@/components/path-rename";
 import { $rich, $t } from "@/i18n";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -233,6 +235,7 @@ export function FileBrowser({
   single?: boolean;
   toolbarExtra?: React.ReactNode;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const [askName, nameDialog] = usePrompt();
   const [confirm, confirmDialog] = useConfirm();
@@ -401,7 +404,7 @@ export function FileBrowser({
         return result;
       };
       const {usd} = await post({quote:true});
-      if (!await confirm({title,body:$t("components.file-browser.generateQuote",{name,usd:String(usd)}),confirmLabel:title})) return;
+      if (!await confirm({title,body:$t("components.file-browser.generateQuote",{name,cost:costAt(usd,rate)}),confirmLabel:title})) return;
       const {wrote} = await post({max_usd:usd});
       setToast(wrote);
       router.refresh();

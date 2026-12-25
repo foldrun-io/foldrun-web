@@ -315,7 +315,7 @@
   },
   "assistant-model": {
     "cached": " ({v0}٪ از کش)",
-    "charged": "{tokens} · {v1} دلار کسر شد",
+    "charged": "{tokens} · {v1} کسر شد",
     "earlier": "قبل‌تر",
     "empty": "(خالی)",
     "inOut": "{v0} ورودی{cached} · {v2} خروجی",
@@ -497,7 +497,7 @@
     "refusedTheStepGetsA403": "دسترسی به مقصدهای خارج از فهرست با خطای ۴۰۳ در رد اجرا ثبت می‌شود.",
     "runsAtOnce": "اجراهای هم‌زمان",
     "runsHaveFinished": "اجرا تمام شده باشد",
-    "runsStopStartingOnceSSpend": "وقتی هزینه {window} به ${v1} برسد اجرای تازه‌ای شروع نمی‌شود؛ سقف هر {label} از نو سازمان می‌شود.{v3}",
+    "runsStopStartingOnceSSpend": "وقتی هزینه {window} به {v1} برسد اجرای تازه‌ای شروع نمی‌شود؛ سقف هر {label} از نو شروع می‌شود.{v3}",
     "schedulesWrittenHereFireInThis": "زمان‌بندی‌هایی که اینجا نوشته می‌شوند در این منطقه زمانی اجرا می‌شوند، مگر اینکه فلو منطقه خودش را نوشته باشد.",
     "securityFindingsAreWarningsTheDeploy": "یافته‌های امنیتی هشدار هستند: استقرار انجام می‌شود و آن‌ها را اعلام می‌کند.",
     "sendATestNotification": "ارسال اعلان آزمایشی",
@@ -507,7 +507,7 @@
     "setHereTheseReplaceTheAccount": "این آستانه‌ها جای تنظیمات سازمان را برای این {@workspace.one} می‌گیرند.",
     "shownOnEveryAgentAndFlow": "روی هر ایجنت و فلوی اینجا که مالکی از خودش نام نبرده، و روی ردگیری‌های آن نشان داده می‌شود.",
     "slackDiscordNtfyAnyRelayA": "نشانی وب‌هوک یا ارجاعی مثل $'{'SLACK_WEBHOOK_URL'}' وارد کنید.",
-    "spent": " هزینه {window} تا اینجا ${v0} بوده است.",
+    "spent": " هزینه {window} تا اینجا {v0} بوده است.",
     "stepWaitingForRoomEachStarts": "{length} ایجنت{length, plural, one {} other {}} در انتظار جا: هرکدام به نوبت و از قدیمی‌ترین شروع می‌شود و تا وقتی منتظر است هزینه‌ای ندارد.",
     "theAccountRefusesAlreadySoEvery": "محدودیت‌های شبکهٔ سازمان برای همهٔ ایجنت‌های اینجا اعمال می‌شود.",
     "theAccountS": "آستانه‌های سازمان",
@@ -677,7 +677,7 @@
       "editorial": "مجله‌ای",
       "bold": "پررنگ"
     },
-    "generateQuote": "فایل {name} با هزینهٔ {usd} دلار ساخته شود؟",
+    "generateQuote": "فایل {name} با هزینهٔ {cost} ساخته شود؟",
     "extractText": "استخراج متن",
     "extracting": "در حال استخراج…",
     "extractingTextFailed": "استخراج متن ناموفق بود ({status})",
@@ -1045,12 +1045,12 @@
     "hostsPlaceholder": "preview-42.example.com, api.example.com",
     "allowedHosts": "میزبان‌های مجاز",
     "holdToHostsHelp": "نام دقیق میزبان‌ها. فقط دسترسی‌ای را که network: هر ایجنت می‌دهد محدودتر می‌کند؛ اگر خالی بماند، اجرا به هیچ میزبانی دسترسی ندارد. در این اجرا جستجوی وب، ایجنت‌های بیرونی و مرورگر سرویس‌دهنده در کار نیست.",
-    "budget": "بودجهٔ این اجرا (دلار)",
+    "budget": "بودجهٔ این اجرا ({unit})",
     "budgetPlaceholder": "بودجهٔ جریان",
     "budgetHelp": "مبلغی برابر یا کمتر از بودجهٔ جریان وارد کنید، یا این کادر را خالی بگذارید تا بودجهٔ جریان اعمال شود. وقتی اجرا به سقف برسد، پیش از شروع ایجنت بعدی تأیید می‌خواهد.",
-    "budgetCeiling": "بودجه‌ای حداکثر برابر با {ceiling, number} دلار آمریکا وارد کنید.",
-    "budgetMinimum": "دست‌کم ۰٫۰۱ دلار آمریکا وارد کنید یا کادر را خالی بگذارید.",
-    "budgetAmount": "مبلغ معتبری به دلار آمریکا وارد کنید یا کادر را خالی بگذارید.",
+    "budgetCeiling": "بودجه‌ای حداکثر برابر با {ceiling} وارد کنید.",
+    "budgetMinimum": "دست‌کم {least} وارد کنید یا کادر را خالی بگذارید.",
+    "budgetAmount": "مبلغ معتبری وارد کنید یا کادر را خالی بگذارید.",
     "hostsCeiling": "میزبان‌هایی را وارد کنید که همهٔ ایجنت‌های جریان اجازهٔ دسترسی به آن‌ها را دارند.",
     "startFailed": "اجرا شروع نشد.",
     "runFlow": "اجرای فلو"
@@ -1310,7 +1310,10 @@
   },
   "money": {
     "credits": "{amount} {n, plural, one {اعتبار} other {اعتبار}}",
-    "kCredits": "{sign}{v1} هزار اعتبار"
+    "kCredits": "{sign}{v1} هزار اعتبار",
+    "lessThan": "کمتر از {amount}",
+    "unitCredits": "اعتبار",
+    "unitUsd": "دلار"
   },
   "nav-model": {
     "agents": "ایجنت‌ها",

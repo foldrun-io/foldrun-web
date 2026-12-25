@@ -29,7 +29,7 @@
     "7Days": "Runs, 7 days",
     "account": "Organization",
     "agentFlow": "{agents} {v1, plural, one {agent} other {agents}} · {flows} {v3, plural, one {flow} other {flows}}",
-    "agentsFlows": "{agents} agents · {flows} flows",
+    "agentsFlows": "{agents, plural, one {# agent} other {# agents}} · {flows, plural, one {# flow} other {# flows}}",
     "ago": "{what} · {label} {fmtSpan} ago",
     "itsOwnAgentsFlowsSecretsAnd": "Create or import agents into a dedicated {@workspace.one} with its own flows, secrets and runs.",
     "lastRun": "Last run",

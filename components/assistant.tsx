@@ -14,6 +14,7 @@
 // Opened by the button at the bottom right, or by any control that
 // dispatches `foldrun:assistant` with an optional `{ prompt }` to start from.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { localizedModel } from "@/components/model-key-status";
 import { projectResponseNames } from "@/server/project-response-names";
 import { dashboardJson } from "@/components/dashboard-response";
@@ -390,6 +391,7 @@ function AssistantPanel({
   queued?: string | null;
   onClose: () => void;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const pathname = usePathname();
   const key = storageKey(tenant, workspace);
@@ -567,7 +569,7 @@ function AssistantPanel({
         else if (e.event === "done") {
           finished = true;
           const r = projectResponseNames("POST", `/v1/projects/${encodeURIComponent(workspace)}/assistant`, e.reply, true) as AssistantReply;
-          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r) }]);
+          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r, rate) }]);
           setFiles(r.files);
           setIssues(r.issues);
           setSetup(setupItems(r.setup));
@@ -576,7 +578,7 @@ function AssistantPanel({
         }
       }
     }
-  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, setup, workspace]);
+  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, rate, setup, workspace]);
 
   useEffect(() => {
     latestSend.current = send;
@@ -673,7 +675,7 @@ function AssistantPanel({
         setSaveError(c.error ?? $t("components.assistant.couldNotOpenIt", { status: String(res.status) }));
         return;
       }
-      const chat = { messages: (c.messages ?? []).map(chatFromStored), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
+      const chat = { messages: (c.messages ?? []).map((m) => chatFromStored(m, rate)), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
       if (c.workspace !== workspace) {
         try {
           sessionStorage.setItem(storageKey(tenant, c.workspace), JSON.stringify(chat));

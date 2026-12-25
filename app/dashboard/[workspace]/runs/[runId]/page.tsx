@@ -23,7 +23,7 @@ import { Status } from "@/components/status";
 import { runHref } from "@/components/run-href";
 import { runLite } from "@/server/run-lite";
 import { runCharges, runCharge, runSettled } from "@/server/run-charges";
-import { moneyAt } from "@/components/money";
+import { moneyAt, costAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { RunPageKeys } from "@/components/run-page-nav";
 import { LocalTime } from "@/components/local-time";
@@ -317,7 +317,7 @@ export default async function RunPage({
             {
               label: charged ? $t("workspace.runs-runId-page.charged") : $t("workspace.runs-runId-page.estCharge"),
               value: (
-                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${planPaid > 0 ? $t("workspace.runs-runId-page.planPaid", { v0: moneyAt(planPaid, creditsRate()) }) : ""}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: String(cost.toFixed(4)) }) : ""}`}>
+                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${planPaid > 0 ? $t("workspace.runs-runId-page.planPaid", { v0: moneyAt(planPaid, creditsRate()) }) : ""}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: costAt(cost, creditsRate()) }) : ""}`}>
                   <span className="tabular-nums">
                     {runCharge(run, charges) ? moneyAt(runCharge(run, charges), creditsRate()) : "—"}
                   </span>

@@ -3,6 +3,7 @@
 // page, naming the page the person is on, and keeping a conversation in the
 // tab. The panel (assistant.tsx) is the drawing; this is what the tests read.
 
+import { costAt } from "./money.ts";
 import { $t } from "@/i18n";
 import { headingSlugger } from "./heading-slug";
 import { setupItems, type SetupItem } from "./assistant-setup-model";
@@ -108,14 +109,14 @@ export interface ChatMessage {
 }
 
 /** The line under a reply: tokens, and who paid. */
-export function meterLine(r: Pick<AssistantReply, "usage" | "chargedUsd" | "supply">): string | null {
+export function meterLine(r: Pick<AssistantReply, "usage" | "chargedUsd" | "supply">, rate: number | null = null): string | null {
   if (!r.usage) return null;
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
   const all = r.usage.inputTokens;
   const cached = r.usage.cacheReadTokens !== undefined && all > 0 ? $t("components.assistant-model.cached", { v0: String(Math.round((r.usage.cacheReadTokens / all) * 100)) }) : "";
   const tokens = $t("components.assistant-model.inOut", { v0: String(k(all)), cached: String(cached), v2: String(k(r.usage.outputTokens)) });
   if (r.supply === "provider") return $t("components.assistant-model.onYourOwnModelKey", { tokens: String(tokens) });
-  if (typeof r.chargedUsd === "number") return $t("components.assistant-model.charged", { tokens: String(tokens), v1: String(r.chargedUsd < 0.01 && r.chargedUsd > 0 ? r.chargedUsd.toFixed(4) : r.chargedUsd.toFixed(2)) });
+  if (typeof r.chargedUsd === "number") return $t("components.assistant-model.charged", { tokens: String(tokens), v1: costAt(r.chargedUsd, rate) });
   return tokens;
 }
 
@@ -287,7 +288,7 @@ export function groupConversations(list: ConversationSummary[], now: Date = new 
 
 /** A stored message as the panel draws it: the reply's sources, its token
  *  line and any workspace it proposed come back from `meta`. */
-export function chatFromStored(m: { role: "user" | "assistant"; content: string; meta?: Record<string, unknown> }): ChatMessage {
+export function chatFromStored(m: { role: "user" | "assistant"; content: string; meta?: Record<string, unknown> }, rate: number | null = null): ChatMessage {
   if (m.role === "user" || !m.meta) return { role: m.role, content: m.content };
   const meta = m.meta as Partial<AssistantReply>;
   return {
@@ -295,6 +296,6 @@ export function chatFromStored(m: { role: "user" | "assistant"; content: string;
     content: m.content,
     sources: Array.isArray(meta.sources) ? meta.sources : undefined,
     workspace: meta.workspace ?? null,
-    meter: meterLine({ usage: meta.usage ?? null, chargedUsd: meta.chargedUsd ?? null, supply: meta.supply }),
+    meter: meterLine({ usage: meta.usage ?? null, chargedUsd: meta.chargedUsd ?? null, supply: meta.supply }, rate),
   };
 }

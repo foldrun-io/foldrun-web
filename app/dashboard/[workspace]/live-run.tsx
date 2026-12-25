@@ -11,7 +11,7 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
-import { runCostHere } from "@/components/step-cost";
+import { runCostHere, stepCostHere } from "@/components/step-cost";
 import { runFromPublic } from "@/server/public-names";
 import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } from "@/components/value-labels";
 import { attemptFailure, stepFailure } from "@/lib/failure";
@@ -56,7 +56,7 @@ import { AlertTriangle, ChevronRight, CircleHelp, Code2, Ellipsis, FlaskConical,
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { EstimatedCost, estimatedCostHelp } from "@/components/estimated-cost";
-import { moneyAt, usdDp } from "@/components/money";
+import { moneyAt, costAt } from "@/components/money";
 import { creditsRateOf, creditsToUsd } from "@/lib/credits";
 import type { StepMoney } from "@/server/run-charges";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
@@ -884,7 +884,7 @@ export function LiveRun({
         {run.test && <Tag hint={testRunHint()}>{$t("workspace.live-run.test")}</Tag>}
         {liveDot}
         {(!compactHeader || live) && <span className="tabular-nums">{run.finishedAt || hydrated ? `${elapsed(run, clock).toFixed(1)}s` : "…"}</span>}
-        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{usdDp(totalCost, 4)}<EstimatedCost when={totalEstimated} /></span>}
+        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{costAt(totalCost, creditsPerUsd)}<EstimatedCost when={totalEstimated} /></span>}
         <span className="ms-auto flex items-center gap-2">{actions}</span>
       </div>
       )}
@@ -971,7 +971,7 @@ export function LiveRun({
       {run.steps.length > 0 && (
         <section>
           <SectionTitle title={$t("workspace.live-run.timeline")} description={$t("workspace.live-run.dragAcrossItToZoomClick")} />
-          <RunTimeline run={run} now={clock} onSelect={showStep} />
+          <RunTimeline run={run} now={clock} onSelect={showStep} costs={run.steps.map((s, i) => { const m = moneyOf(i); return m ? (m.chargedUsd ?? m.estimatedUsd) : stepCostHere(s, run.id); })} rate={creditsPerUsd} />
         </section>
       )}
 
@@ -1454,7 +1454,7 @@ export function LiveRun({
             // times is one that does not know where it is, and the fix is a
             // path in its prompt, not a bigger model.
             const denied = deniedPaths(step);
-            const cost = step.costUsd != null ? usdDp(step.costUsd, 4) : null;
+            const cost = step.costUsd != null ? costAt(step.costUsd, creditsPerUsd) : null;
             const usage = [
               fmtTokenLine(step.tokens),
               typeof step.turns === "number" ? $t("workspace.live-run.nTurns", { n: step.turns }) : null,
@@ -1735,8 +1735,8 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
  *  the tooltip, with why when that price is an estimate. Without money from the page (an older record), the token
  *  price as before. */
 function StepMoneyChip({ money, costUsd, estimated, perUsd }: { money?: StepMoney; costUsd: number | null; estimated?: boolean; perUsd: number | null }) {
-  if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}<EstimatedCost when={estimated} /></span> : null;
-  const cost = costUsd != null ? usdDp(costUsd, 4) : "—";
+  if (!money) return costUsd != null ? <span>{costAt(costUsd, perUsd)}<EstimatedCost when={estimated} /></span> : null;
+  const cost = costUsd != null ? costAt(costUsd, perUsd) : "—";
   const why = estimated && costUsd != null ? <span className="mt-1 block">{estimatedCostHelp()}</span> : null;
   if (money.chargedUsd !== null) {
     return (

@@ -10,6 +10,7 @@
 // in the side panel; double-click to open it. The highlight is plain CSS
 // keyed on node ids, so hovering a map of hundreds re-renders nothing.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { graphAriaLabels } from "@/components/graph-aria";
 import { $t, localized, localizedList } from "@/i18n";
 import "@xyflow/react/dist/style.css";
@@ -270,6 +271,7 @@ function GraphView({
   emptyMessage,
   layout: layoutName = "map",
 }: React.ComponentProps<typeof GraphClient>) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const pathname = usePathname();
   const rf = useReactFlow<CardNode, WireEdge>();
@@ -340,8 +342,8 @@ function GraphView({
       };
       const stats = n.stats;
       const ran = stats ? fmtAgo(openedAt - Date.parse(stats.lastAt)) : null;
-      const title = stats ? $t("workspace.graph-graph-client.lastRunIn7Days", { label: String(n.label), last: String(stats.last), ran: String(ran), v3: String(statsLine(stats)) }) : undefined;
-      const runLine = stats ? (stats.runs > 0 ? `${ran} · ${statsLine(stats)}` : `ran ${ran}`) : null;
+      const title = stats ? $t("workspace.graph-graph-client.lastRunIn7Days", { label: String(n.label), last: String(stats.last), ran: String(ran), v3: String(statsLine(stats, rate)) }) : undefined;
+      const runLine = stats ? (stats.runs > 0 ? `${ran} · ${statsLine(stats, rate)}` : `ran ${ran}`) : null;
       switch (n.kind) {
         case "scope":
           return n.scope === "account"
@@ -359,7 +361,7 @@ function GraphView({
           return { meta: `${KIND_WORD[n.kind]} · ${owner()}` };
       }
     },
-    [relations, byId, openedAt, workspace],
+    [relations, byId, openedAt, workspace, rate],
   );
 
   const laidOut = useMemo<CardNode[]>(
@@ -917,6 +919,7 @@ function Details({
   onClose: () => void;
   onEdit?: () => void;
 }) {
+  const rate = useCreditsRate();
   const stats = node.stats;
   const outcome = stats ? outcomeOfStatus(stats.last) : null;
   const ws = workspaceOf(node);
@@ -944,7 +947,7 @@ function Details({
             </div>
             <div>
               <dt className="text-fg-muted">{$t("workspace.graph-graph-client.spend7Days")}</dt>
-              <dd className="mt-0.5 tabular-nums text-fg">{fmtCost(stats.cost)}<EstimatedCost when={stats.costEstimated} /></dd>
+              <dd className="mt-0.5 tabular-nums text-fg">{fmtCost(stats.cost, rate)}<EstimatedCost when={stats.costEstimated} /></dd>
             </div>
           </dl>
         )}

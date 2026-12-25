@@ -17,7 +17,7 @@
 // for the whole run. A long run compresses an hour of tool calls into a
 // smear at full width; the window is how you read the smear.
 
-import { runCostHere } from "@/components/step-cost";
+import { stepCostHere } from "@/components/step-cost";
 import { $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RunRecord, StepRecord } from "@/lib/store";
@@ -29,7 +29,7 @@ import { toolLabel, HUE_BAR, type ToolLabel } from "@/components/tool-title";
 import { splitTool } from "@/components/trace-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { EstimatedCost } from "@/components/estimated-cost";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 
 /** A tool span's label (its name is the recorded line: "web(action=fetch, …)"; a recorded display wins). */
 export const spanLabel = (span: Pick<ToolSpan, "name" | "display">): ToolLabel => {
@@ -65,11 +65,17 @@ export function RunTimeline({
   run,
   now,
   onSelect,
+  costs = run.steps.map((s) => stepCostHere(s, run.id)),
+  rate = null,
 }: {
   run: RunRecord;
   /** Wall clock, ticked by the parent while the run is live. */
   now: number;
   onSelect?: (stepIndex: number) => void;
+  /** Each step's money, as its own row says it: charged, else the estimate. */
+  costs?: number[];
+  /** Credits per dollar; null shows dollars. */
+  rate?: number | null;
 }) {
   const [hover, setHover] = useState<{ step: number; tool?: ToolSpan } | null>(null);
 
@@ -154,7 +160,7 @@ export function RunTimeline({
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   };
 
-  const totalCost = runCostHere(run);
+  const totalCost = costs.reduce((n, c) => n + c, 0);
   const toolCount = tools.reduce((n, t) => n + t.length, 0);
 
   // The readout under the chart: what is hovered, or the run as a whole.
@@ -171,8 +177,8 @@ export function RunTimeline({
       const parts = [step.agent + (step.item ? ` · ${step.item}` : ""), barStatus(step)];
       if (span) parts.push(fmtDur(span.end - span.start));
       if (step.model) parts.push(step.model);
-      if (step.costUsd != null) {
-        parts.push(usdDp(step.costUsd, 4));
+      if (costs[hover.step] > 0) {
+        parts.push(costAt(costs[hover.step], rate));
         estimated = !!step.costEstimated;
       }
       const upToCost = parts.length;
@@ -186,7 +192,7 @@ export function RunTimeline({
     const parts = [$t("components.run-timeline.nSteps", { n: run.steps.length }), fmtDur(total)];
     if (toolCount) parts.push($t("components.run-timeline.toolCall2", { toolCount: String(toolCount), v1: toolCount }));
     if (totalCost > 0) {
-      parts.push(usdDp(totalCost, 4));
+      parts.push(costAt(totalCost, rate));
       estimated = run.steps.some((s) => s.costEstimated);
     }
     if (win) parts.unshift(`${fmtTick(wFrom)} – ${win.to == null ? "now" : fmtTick(wTo)}`);

@@ -1,3 +1,4 @@
+import { creditsRate } from "@/lib/run-budget";
 import { SourceLinks } from "@/components/source-links";
 import { viewerScope } from "@/server/users";
 import { projectSourceLinks } from "@/server/source-links";
@@ -21,7 +22,8 @@ import { createHash } from "node:crypto";
 import { Pager } from "@foldrun/ui/react/pager";
 import { paginate, pageFrom, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { notFound } from "next/navigation";
-import { workspaceDir, listAgents, listAgentSteps, agentAssets } from "@/lib/store";
+import { workspaceDir, listAgents, listAgentSteps, listRuns, agentAssets } from "@/lib/store";
+import { agentCharge, runChargesFor } from "@/server/run-charges";
 import { Email } from "@/components/email";
 import { EstimatedCost } from "@/components/estimated-cost";
 import { ExportLink } from "@/components/package-buttons";
@@ -47,11 +49,11 @@ import { RunButton } from "../../../run-button";
 import { DeleteButton } from "../../../manage";
 
 import { requestLocale } from "@/server/locale";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 import { listText, newerOlder } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => usdDp(n, n < 0.01 ? 4 : 2);
+const money = (n: number) => costAt(n, creditsRate());
 
 // Times go through LocalTime, never toLocaleString here: this is a server
 // component, so formatting on the box would show every viewer the box's clock
@@ -85,7 +87,18 @@ export default async function AgentPage({
   const info = listAgents(tenant, workspace).find((a) => a.name === agent);
   if (!info) notFound();
 
-  const steps = listAgentSteps(tenant, workspace, agent);
+  // Each step at what it was charged (an estimate until its run settles), so
+  // these rows and their sum are the agent's part on the project's overview.
+  const runs = listRuns(tenant, workspace);
+  const chargesFor = await runChargesFor(tenant, runs);
+  const moneyOfRun = new Map(runs.map((r) => {
+    const money = chargesFor(r)?.stepsOf(r);
+    return [r.id, r.steps.flatMap((s, i) => (s.agent !== agent || s.status === ("expanded" as typeof s.status) ? [] : [money?.[i]]))] as const;
+  }));
+  const steps = listAgentSteps(tenant, workspace, agent).map((s) => {
+    const m = moneyOfRun.get(s.runId)?.shift();
+    return m ? { ...s, costUsd: m.chargedUsd ?? m.estimatedUsd } : s;
+  });
   const activity = paginate(steps, pageFrom(pageParam));
   const assets = agentAssets(tenant, workspace, agent);
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
@@ -146,7 +159,7 @@ export default async function AgentPage({
       : null;
   const search = !searchDoor || (!searchDoor.door && !searchDoor.line) ? null : searchDoor.door ? "door" : "unnamed";
   const searchEngines = Object.values(DOOR_CATEGORIES).flat();
-  const spend = steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const spend = runs.reduce((sum, r) => sum + agentCharge(r, agent, chargesFor(r)), 0);
   const failed = steps.filter((s) => s.stepStatus === "failed").length;
 
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";

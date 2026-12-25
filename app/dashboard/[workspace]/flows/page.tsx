@@ -1,3 +1,4 @@
+import { runCharge, runChargesFor } from "@/server/run-charges";
 import { SourceLinks } from "@/components/source-links";
 import { PathRename } from "@/components/path-rename";
 import { freshenDashboardProject } from "@/server/fresh";
@@ -18,7 +19,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { notFound, redirect } from "next/navigation";
-import { workspaceDir, listAgents, listFlows, listRuns, parseProvider, accountDir, runCost, workspaceTools, type FlowInfo, type RunRecord } from "@/lib/store";
+import { workspaceDir, listAgents, listFlows, listRuns, parseProvider, accountDir, workspaceTools, type FlowInfo, type RunRecord } from "@/lib/store";
 import { lintFlow } from "@/lib/flow-lint";
 import { libraryTools } from "@/lib/library";
 import { readCatalog, refreshCatalogSoon, lintFlowModels, type AgentModelInfo } from "@/lib/catalog";
@@ -46,7 +47,7 @@ import { flowRows, fmtIn, notSet, onHold, type NextFire } from "@/components/wor
 import { canvasSteps, liteRun, removedSettingWarnings, type AgentTeam } from "@/components/flow-canvas-model";
 import { askingStepHooks } from "@/lib/runner";
 import { anchorId } from "@/components/collapse-model";
-import { moneyShortAt, usdDp } from "@/components/money";
+import { moneyShortAt, costAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { nowMs } from "@/components/overview-model";
 import { OUTCOME } from "@/components/outcome-model";
@@ -98,6 +99,9 @@ export default async function FlowsPage({
   // One read serves every flow: the cells of recent runs, the last run's
   // outcome, and the "what will this cost me" range next to its Run button.
   const allRuns = listRuns(tenant, workspace);
+  // What each was charged, as the project's overview says it.
+  const chargesFor = await runChargesFor(tenant, allRuns);
+  const costOf = (r: RunRecord) => runCharge(r, chargesFor(r));
   const now = nowMs();
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -110,7 +114,7 @@ export default async function FlowsPage({
   const lite = allRuns.map((r) => runLite({ ...r, workspace }));
   const strips = flowStrips(flows.map((f) => f.name), lite, now);
   const holds = await flowHolds(tenant, workspace, flows);
-  const rows = new Map(flowRows(flows, allRuns, now, nextFireAt, undefined, holds).map((r) => [r.name, r]));
+  const rows = new Map(flowRows(flows, allRuns, now, nextFireAt, costOf, holds).map((r) => [r.name, r]));
 
   const minutesOf = (r: RunRecord) => (r.finishedAt ? (new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) / 60000 : null);
   /**
@@ -126,16 +130,16 @@ export default async function FlowsPage({
     // the flow costs. The last few, because flows drift.
     const done = allRuns.filter((r) => r.flow === name && r.status === "completed").slice(0, 5);
     if (done.length === 0) return null;
-    const costs = done.map(runCost).sort((a, b) => a - b);
+    const costs = done.map(costOf).sort((a, b) => a - b);
     const mins = done.map(minutesOf).filter((m): m is number => m != null).sort((a, b) => a - b);
-    const money = (n: number) => usdDp(n, 2);
     const time = (n: number) => (n < 1 ? "<1" : String(Math.round(n)));
     // One number only when the runs agree; otherwise say both ends.
     const tight = costs[costs.length - 1] <= costs[0] * 1.5;
+    const [low, high] = [costs[0], costs[costs.length - 1]].map((c) => costAt(c, creditsRate()));
     return {
       n: done.length,
-      cost: tight ? `≈ ${money(costs[0])}` : `${money(costs[0])}–${money(costs[costs.length - 1])}`,
-      time: mins.length === 0 ? null : mins[mins.length - 1] <= mins[0] * 1.5 ? $t("workspace.flows-page.min", { v0: String(time(mins[0])) }) : $t("workspace.flows-page.min2", { v0: String(time(mins[0])), v1: String(time(mins[mins.length - 1])) }),
+      cost: tight || low === high ? `≈ ${high}` : `${low} – ${high}`,
+      time: mins.length === 0 ? null : mins[mins.length - 1] <= mins[0] * 1.5 || time(mins[0]) === time(mins[mins.length - 1]) ? $t("workspace.flows-page.min", { v0: String(time(mins[0])) }) : $t("workspace.flows-page.min2", { v0: String(time(mins[0])), v1: String(time(mins[mins.length - 1])) }),
     };
   };
   const costTitle = (p: { n: number }) => $t("workspace.flows-page.fromTheLastWhatARun", { v0: String($t("workspace.flows-page.nCompletedRuns", { n: p.n })) });

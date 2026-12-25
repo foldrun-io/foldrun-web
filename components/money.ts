@@ -91,6 +91,33 @@ export function moneyShortAt(usd: number, rate: number | null | undefined): stri
   return $t("components.money.credits", { amount: `${sign}${String(a).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`, n: a });
 }
 
+/** What a run or a step cost: tenths of a credit under ten, and never "0"
+ *  for something that cost a little; no rate, four decimals of a dollar. */
+export function costAt(usd: number, rate: number | null | undefined): string {
+  const r = creditsRateOf(rate);
+  if (r !== null && usd > 0 && usd * r < 0.05) return $t("components.money.lessThan", { amount: moneyAt(0.1 / r, r, { tenths: true }) });
+  return moneyAt(usd, r, { dp: 4, tenths: true });
+}
+
+/** An amount a person types: in credits at a rate, else in dollars. */
+export const amountUnit = (rate: number | null): string => (rate !== null ? $t("components.money.unitCredits") : $t("components.money.unitUsd"));
+/** A ledger line at the rate, with a "+" on money coming in (see signedUsd). */
+export const signedAt = (usd: number, rate: number | null | undefined): string => `${usd > 0 ? "+" : ""}${moneyAt(usd, rate, { tenths: true })}`;
+/** The whole figure for a hover, to the ten-thousandth of a credit. */
+export function exactAt(usd: number, rate: number | null | undefined): string {
+  const r = creditsRateOf(rate);
+  if (r === null) return usdExact(usd);
+  const n = Math.round(usd * r * 1e4) / 1e4;
+  const fa = currentLocale() === "fa";
+  return $t("components.money.credits", { amount: `${!fa && n < 0 ? "−" : ""}${new Intl.NumberFormat(fa ? "fa-IR" : "en-US", { maximumFractionDigits: 4 }).format(fa ? n : Math.abs(n))}`, n: Math.abs(n) });
+}
+/** The least a box takes, one credit or one cent, which is also its step. */
+export const amountStep = (rate: number | null): string => (rate !== null ? "1" : "0.01");
+/** What was typed, as the dollars the API takes. */
+export const amountToUsd = (typed: string, rate: number | null): number => (rate !== null ? Math.round((Number(typed) / rate) * 1e6) / 1e6 : Number(typed));
+/** Dollars the API answered, as the box shows them. */
+export const amountFromUsd = (usd: number, rate: number | null): string => String(rate !== null ? Math.round(usd * rate * 100) / 100 : usd);
+
 // ---------------------------------------------------------------- counts
 
 /** "12,340" — a whole number with the same grouping as the money. */
