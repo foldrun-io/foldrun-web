@@ -131,7 +131,7 @@ export async function DELETE(req: NextRequest, rawKind: string) {
     const target = body.path;
     const by = await actorOf(req);
     return await withSourceLock(tenant, "@library", async () => {
-      deleteLibraryPath(tenant, kind, target, { by });
+      if (!deleteLibraryPath(tenant, kind, target, { by })) return refuse(`no such file: ${target}`, 404);
       return NextResponse.json({ ok: true });
     });
   } catch (err) {

@@ -163,7 +163,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
       // agent file that leaves its Claude Code twin in use (FOL-112).
       await assertPlanLimitsOnWrite(tenant, workspace, [], "merge", { removed: [rel] });
       const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [], "merge", { removed: [rel] });
-      deleteWorkspacePath(tenant, workspace, rel, { by });
+      if (!deleteWorkspacePath(tenant, workspace, rel, { by })) return refuse(`no such file: ${rel}`, 404);
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       // Committed as a revision before the answer (when revisions are on).
       await flushRevisions({ tenant, workspace });

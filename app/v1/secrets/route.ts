@@ -191,7 +191,7 @@ export async function DELETE(req: NextRequest) {
     // Deleted first, revoked after (RFC 7009): a provider that is down or
     // refuses never keeps a secret someone asked to remove; it is reported.
     const before = oauthBefore(tenant, body.name, scope);
-    deleteSecret(tenant, body.name, scope);
+    if (!deleteSecret(tenant, body.name, scope)) return refuse(`no such secret: ${body.name}`, 404);
     await forgetSecretHealth(tenant, healthKey(body.name, scope ? "workspace" : "account", scope));
     const revoked = await revokeReplaced(tenant, body.name, scope, before);
     await audit("secret.deleted", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, ...(scope ? { workspace: scope } : {}), ...(revoked ? { revoked } : {}) } });
