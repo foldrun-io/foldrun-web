@@ -45,7 +45,7 @@ import { RUN_INPUTS_PREFIX } from "@/lib/storage";
 
 import { requestLocale } from "@/server/locale";
 import { can } from "@/platform/permissions";
-import { viewerRole } from "@/server/users";
+import { viewerEmail, viewerRole } from "@/server/users";
 export const dynamic = "force-dynamic";
 
 export default async function RunPage({
@@ -63,6 +63,7 @@ export default async function RunPage({
   const stored = readRun(tenant, workspace, runId);
   if (!stored) notFound();
   const role = await viewerRole();
+  const viewer = await viewerEmail();
   const run = runFor(stored, { role: role ?? (process.env.FOLDRUN_DEV_NO_AUTH === "1" ? "owner" : "viewer") });
   // A shared-agent turn's trail is an admin's (FOL-550): every member reads its prompt and answer on the Runs page.
   if (run.context?.shared === true) {
@@ -211,6 +212,7 @@ export default async function RunPage({
         initial={run}
         stepMoney={charges.stepsOf(run)}
         creditsPerUsd={creditsRate()}
+        startedByViewer={!!run.startedBy && run.startedBy === viewer}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {
           // Storage that cannot be read must not take the run page with it: the trace is still here.
           opsError("run_outputs.list_failed", err, { tenant, workspace, run: run.id });

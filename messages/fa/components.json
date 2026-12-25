@@ -1637,7 +1637,13 @@
     "budgetSpent": "{spent} از بودجهٔ {budget} خرج شده — پیش از {steps, plural, one {ایجنت بعدی} other {# ایجنت بعدی}} ادامه می‌دهید؟",
     "budgetContinueOnce": "یک بار ادامه",
     "budgetStop": "توقف اجرا",
-    "callWaitsForApproval": "تأیید یک فراخوانی {tool}"
+    "callWaitsForApproval": "تأیید یک فراخوانی {tool}",
+    "aRunWaitsForYourAnswer": "یک اجرا منتظر پاسخ شماست",
+    "questionsWaitForYourAnswer": "{n} پرسش منتظر پاسخ شماست",
+    "yourRunWaitsForSomeoneElse": "اجرایی که شما شروع کرده‌اید منتظر تأیید فرد دیگری است",
+    "yourRunsWaitForSomeoneElse": "{n} نقطه تأیید در اجراهایی که شما شروع کرده‌اید منتظر تأیید فرد دیگری است",
+    "gatesAreWaiting": "{n} نقطه تأیید منتظر تصمیم است",
+    "someoneElseMustApprove": "فرد دیگری باید این را تأیید کند"
   },
   "role": {
     "aHigherRole": "نقشی بالاتر",

@@ -7,7 +7,8 @@ import fs from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sendGateDecision } from "../components/gate-decision.ts";
-import { RowRefusal } from "../components/pending-approvals.tsx";
+import { GateActions } from "../components/gate-actions.tsx";
+import { GateRowActions, gatesTitle, RowRefusal } from "../components/pending-approvals.tsx";
 
 async function decide(answer: () => Response) {
   const was = globalThis.fetch;
@@ -37,4 +38,34 @@ test("the banner's gate row shows the refusal", () => {
   assert.equal(renderToStaticMarkup(createElement(RowRefusal, {})), "");
   const banner = fs.readFileSync(new URL("../components/pending-approvals.tsx", import.meta.url), "utf8");
   assert.match(banner, /<RowRefusal why=\{gateError\[openingKey\(g\)\]\} \/>/);
+});
+
+// Who is offered what: a question is answered, an approval of a run the
+// reader started is someone else's, and only the rest is Approve or Reject.
+const buttons = (html: string) => [...html.matchAll(/<(button|a)\b[^>]*>(.*?)<\/\1>/g)].map((m) => m[2].replace(/<[^>]*>/g, ""));
+const page = (asks: "answer" | "approval", startedByViewer: boolean, answered = true) =>
+  renderToStaticMarkup(createElement(GateActions, { asks, startedByViewer, answered, busy: false, onDecide: () => {} }));
+
+test("the run page offers Answer on a question, to its starter too, and nothing beside it", () => {
+  assert.deepEqual(buttons(page("answer", true)), ["Answer"]);
+  assert.deepEqual(buttons(page("answer", false)), ["Answer"]);
+  assert.match(page("answer", false, false), /disabled=""/, "nothing typed yet");
+});
+
+test("the run page never offers a starter the approval the server refuses, and says why", () => {
+  assert.deepEqual(buttons(page("approval", true)), ["Reject"]);
+  assert.match(page("approval", true), /someone else must approve this/);
+  assert.deepEqual(buttons(page("approval", false)), ["Reject", "Approve"]);
+  assert.doesNotMatch(page("approval", false), /someone else/);
+});
+
+test("the banner's rows and headline follow the same rule", () => {
+  const row = (gate: object) => buttons(renderToStaticMarkup(createElement(GateRowActions, { gate: { asked: false, ...gate }, href: "/r", busy: false, onDecide: () => {} })));
+  assert.deepEqual(row({}), ["Approve", "Reject", "Review →"]);
+  assert.deepEqual(row({ asked: true }), ["Answer →"]);
+  assert.deepEqual(row({ needsSecondPerson: true }), ["Reject", "Review →"]);
+  assert.equal(gatesTitle([{ asked: false }], 1), "A run is waiting for your approval");
+  assert.equal(gatesTitle([{ asked: true }], 1), "A run is waiting for your answer");
+  assert.equal(gatesTitle([{ asked: false, needsSecondPerson: true }], 1), "A run you started is waiting for someone else to approve it");
+  assert.equal(gatesTitle([{ asked: true }, { asked: false }], 2), "2 gates are waiting");
 });

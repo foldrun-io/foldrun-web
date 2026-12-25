@@ -993,7 +993,12 @@
     "stepCharged": "charged {amount}",
     "stepEstimated": "≈ {amount}",
     "stepChargedHelp": "What the ledger charged for this agent: its model and tool calls and its part of the run's own line. Its tokens at the providers' prices: {cost}",
-    "stepEstimatedHelp": "List price so far, not settled yet: every model and tool call this agent made through {brand} (each attempt, the one still going included) and its part of the run's compute. Its tokens at the providers' prices: {cost}"
+    "stepEstimatedHelp": "List price so far, not settled yet: every model and tool call this agent made through {brand} (each attempt, the one still going included) and its part of the run's compute. Its tokens at the providers' prices: {cost}",
+    "stepWaitsForSomeoneElse": "{n} · {agent} is waiting for someone else to approve it",
+    "someoneElseMustApprove": "You started this run, so someone else must approve this. You can still reject it.",
+    "waitingForApprovalBeforeThisStep": "Waiting for approval before this agent runs.",
+    "whyYouReject": "Optional: why, if you reject",
+    "review": "Review"
   },
   "observe-page": {
     "30Days": "30 days",

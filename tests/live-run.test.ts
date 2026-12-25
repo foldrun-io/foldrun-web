@@ -15,6 +15,7 @@ import {
   eventRelease,
   eventBody,
   stepWaitsFor,
+  gateAsks,
 } from "../components/live-run-model.ts";
 import type { RunRecord, StepRecord } from "../../foldrun-core/src/store.ts";
 
@@ -210,4 +211,12 @@ test("stepWaitsFor: room or a machine, from the step's state alone", () => {
   // Codex r6: on a run that has ended, nothing waits, whatever a step still says.
   assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "failed"), null);
   assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "running"), "machine");
+});
+
+test("a plain ask: takes an answer; everything else that waits takes an approval", () => {
+  const waiting = (extra: object) => ({ ...step("awaiting-approval"), ...extra }) as StepRecord;
+  assert.equal(gateAsks(waiting({ ask: "Which city?" })), "answer");
+  assert.equal(gateAsks(waiting({ approve: true })), "approval");
+  assert.equal(gateAsks(waiting({ ask: "Which city?", approve: true })), "approval", "the two together stay a second person's");
+  assert.equal(gateAsks(waiting({ ask: "Which city?", gate: { id: "hg-1", kind: "hook", openedAt: "", asks: [] } })), "approval", "a hook holds it");
 });

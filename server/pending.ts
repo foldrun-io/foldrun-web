@@ -5,7 +5,7 @@
 // unit is the waiting step, not the run).
 
 import { hookGateOpen, listAllRunSummaries, readRun } from "@/lib/store";
-import { startAskText } from "@/lib/approvals";
+import { isQuestionStep, startAskText } from "@/lib/approvals";
 import { findMember, standingOf } from "@/server/users";
 import { sessionTurnOf } from "@/platform/session-turns";
 import { can, type Role } from "@/platform/permissions";
@@ -23,8 +23,11 @@ export interface PendingGate {
   agent: string;
   /** The `ask:` text, when the flow wrote one; else the step's instruction. */
   question: string;
-  /** Whether the flow wrote an `ask:` (a real question) or just `!`. */
+  /** It wants an answer to the flow's `ask:`, not a yes or no. */
   asked: boolean;
+  /** An approval on a run the caller started: someone else must give it (the
+   *  caller may still reject). Absent when they may decide, or on a question. */
+  needsSecondPerson?: true;
   startedAt: string;
   /** When this gate started waiting — the last event's time, which is the
    *  "waiting for an answer" line the runner writes when it parks. */
@@ -66,6 +69,7 @@ export interface PendingQuestion {
 /** Every gate and question waiting on a person in the workspaces `scope` allows. */
 export async function pendingForPeople(tenant: string, scope: string[] | null, viewer?: { email: string; role?: string | null }): Promise<{ approvals: PendingGate[]; questions: PendingQuestion[] }> {
   const actor = { workspaces: scope };
+  const me = viewer?.email.trim().toLowerCase();
     const approvals: PendingGate[] = [];
     for (const r of listAllRunSummaries(tenant)) {
       if (!r.awaitingApproval) continue;
@@ -73,6 +77,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null, v
       const budgetGates = new Set<string>();
       r.steps.forEach((s, i) => {
         if (s.status !== "awaiting-approval") return;
+        const second = me && r.startedBy === me ? { needsSecondPerson: true as const } : {};
         // FOL-669: a budget gate is one question for its whole group, a
         // person's whatever the steps also say (wait: event included).
         const bg = s.budgetGate && !s.budgetGate.answeredAt ? s.budgetGate : null;
@@ -108,6 +113,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null, v
             waitingSince: s.gate!.openedAt,
             gate: s.gate!.id,
             hooks: (s.gate!.asks ?? []).map(({ hook, reason }) => ({ hook, reason })),
+            ...second,
           });
           return;
         }
@@ -115,6 +121,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null, v
         // not a person; a banner asking someone to approve them would be
         // asking for a thing no button can do.
         if (s.waitFor === "event") return;
+        const asked = isQuestionStep(s);
         approvals.push({
           workspace: r.workspace,
           runId: r.id,
@@ -122,7 +129,8 @@ export async function pendingForPeople(tenant: string, scope: string[] | null, v
           step: i,
           agent: s.agent,
           question: (s.ask ?? "").trim() || s.instruction || "",
-          asked: Boolean(s.ask?.trim()),
+          asked,
+          ...(asked ? {} : second),
           startedAt: r.startedAt,
           waitingSince: s.waitingSince ?? r.startedAt,
           ...(s.gate && !s.gate.answer ? { gate: s.gate.id } : {}),
