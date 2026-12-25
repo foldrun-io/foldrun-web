@@ -13,6 +13,7 @@ import { assertConfirmed } from "@/server/email-confirmed";
 import { audit } from "@/server/audit";
 import { sendFactorNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
+import { asciiDigits } from "@/server/phone-numbers";
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
     const claims = readToken("mfa-enrol", String(body.enrol ?? ""));
     if (!claims || claims.u !== me.id) throw new ApiError("start again — the enrolment expired", 400);
     const secret = openString(claims.s, mfaEnrolBinding(me.id));
-    if (!verifyTotp(secret, String(body.code ?? ""))) throw new ApiError("that code is not right — check the app's clock and try again", 400);
+    if (!verifyTotp(secret, asciiDigits(String(body.code ?? "")))) throw new ApiError("that code is not right — check the app's clock and try again", 400);
     const backup = newBackupCodes();
     const { cliKeysEnded } = await setMfa(me.id, { secret, backupHashes: backup.map(hashBackup) });
     // Every other session ends, as a password or email change ends them

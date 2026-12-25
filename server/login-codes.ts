@@ -51,6 +51,7 @@ import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS } from "@/server/code-lifetime";
 import { codeMail } from "@/server/mail-shared";
 import { sendSmsCode } from "@/server/sms";
+import { asciiDigits } from "./phone-numbers.ts";
 
 /** How the code travels (FOL-531): by mail to the address, or by text to the
  *  person's proved mobile number (E.164, users.phone). Everything else is
@@ -301,7 +302,7 @@ const failFloorMs = () => {
 
 async function checkCode(email: string, code: string, challenge: string, now: number, channel: Channel): Promise<Verdict> {
   const e = channel === "sms" ? String(email ?? "") : normEmail(email);
-  const c = String(code ?? "").replace(/\s/g, "");
+  const c = asciiDigits(String(code ?? "")).replace(/\s/g, "");
   const bound = CHALLENGE.test(challenge) ? challenge : "";
   if (!validId(e, channel) || !bound) {
     // The same HMAC a real check does, so the time says nothing either.

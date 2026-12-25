@@ -26,6 +26,7 @@ import { sendSecurityNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
 import { signInMethod } from "@/server/sessions";
 import { completePendingLink } from "@/server/provider-sign-in";
+import { asciiDigits } from "@/server/phone-numbers";
 
 const PER_USER = { limit: 6, windowSec: 5 * 60 };
 // Six-digit codes in a row without a right one, and how long they stay
@@ -48,7 +49,8 @@ export async function POST(req: NextRequest) {
       return refuseWith("too many codes — sign in again in a few minutes", 429, { retry_after: limit.retryAfter }, { headers: { "retry-after": String(limit.retryAfter) } });
     }
 
-    const code = String(body.code ?? "").trim();
+    // As 0-9 before anything reads it: the same code typed in Persian digits is the same one use.
+    const code = asciiDigits(String(body.code ?? "").trim());
     let how: "totp" | "backup" | null = null;
     // A six-digit code is the app's; anything else can only be a backup
     // code (ten characters, letters among them), so the two never mix.

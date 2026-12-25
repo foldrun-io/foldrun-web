@@ -259,7 +259,7 @@ test("a code expires after five minutes, and a new one waits 30 seconds", opts, 
   assert.deepEqual(await w.codes.verifyCode(p.email, code, b.challenge, t0 + w.codes.CODE_MS + 1), { ok: false, reason: "expired" });
   assert.equal(await w.codes.requestCode(p.email, b.challenge, t0 + 31_000), "sent", "after 30 s: a new code");
   const fresh = w.codeFrom(p.email)!;
-  assert.deepEqual(await w.codes.verifyCode(p.email, fresh, b.challenge, t0 + 40_000), { ok: true, userId: p.user.id });
+  assert.deepEqual(await w.codes.verifyCode(p.email, fresh.replace(/[0-9]/g, (d: string) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!), b.challenge, t0 + 40_000), { ok: true, userId: p.user.id });
 });
 
 test("100 wrong in a row lock code sign-in for 15 minutes; the password still works", opts, async () => {

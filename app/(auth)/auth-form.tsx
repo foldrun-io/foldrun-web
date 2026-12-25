@@ -186,7 +186,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
         <>
           <Callout tone="info">{$t("auth.auth-form.ifThatAddressCanSignIn", { lifetime: lifetimeText(CODE_MS, currentLocale()) })}</Callout>
           <Field label={$t("auth.auth-form.codeFromYourEmail")}>
-            <Input name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9 ]{6,7}" placeholder="123 456" />
+            <Input name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9۰-۹٠-٩ ]{6,7}" placeholder="123 456" />
           </Field>
         </>
       )}

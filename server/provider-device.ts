@@ -6,6 +6,7 @@ import { verifyTotp, hashBackup } from "./totp.ts";
 import { audit } from "./audit.ts";
 import { sendSecurityNotice } from "./email.ts";
 import type { Brand } from "@/platform/team-brand";
+import { asciiDigits } from "./phone-numbers.ts";
 
 /** The sealed device request the CLI polls with. */
 export const DEVICE_KIND = "provider-device";
@@ -25,7 +26,7 @@ const PAUSE = { after: 10, windowSec: 24 * 60 * 60 };
 export async function secondFactor(user: UserRecord, raw: string, at: { ip: string | null; brand: Brand }): Promise<"ok" | "wrong" | { limited: number }> {
   const limit = await rateLimit(`mfa:${user.id}`, PER_USER.limit, PER_USER.windowSec);
   if (!limit.allowed) return { limited: limit.retryAfter };
-  const code = raw.trim();
+  const code = asciiDigits(raw.trim());
   if (/^\d{6}$/.test(code.replace(/\s/g, ""))) {
     const streak = await rateLimit(`mfa:totp:${user.id}`, PAUSE.after, PAUSE.windowSec);
     if (!streak.allowed) return { limited: streak.retryAfter };
