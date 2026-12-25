@@ -184,6 +184,13 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/insights": SERVER("observe/page.tsx → cachedAccountInsights"),
   "GET /v1/observe": SERVER("observe/page.tsx → accountObservation"),
   "GET /v1/projects/[workspace]/evals/trends": SERVER("[workspace]/observe/page.tsx → evalTrends, the Evals by change table"),
+  // Support cases (26 Dec 2026): the pages read on the server; components/support-cases.tsx sends through one function.
+  "GET /v1/support-cases": SERVER("help/cases/page.tsx → listCases"),
+  "GET /v1/support-cases/[id]": SERVER("help/cases/[id]/page.tsx → readCase"),
+  "POST /v1/support-cases": SEEN("components/support-cases.tsx passes the path in"),
+  "POST /v1/support-cases/[id]/messages": SEEN("components/support-cases.tsx passes the path in"),
+  "POST /v1/support-cases/[id]/close": SEEN("components/support-cases.tsx passes the path in"),
+  "POST /v1/support-cases/[id]/reopen": SEEN("components/support-cases.tsx passes the path in"),
   "GET /v1/issues": SERVER("issues/page.tsx, page.tsx and [workspace]/page.tsx → accountIssues"),
   "GET /v1/issues/[id]": SERVER("issues/page.tsx → accountIssues (one card per issue, #id)"),
   "GET /v1/organization/backups": SERVER("settings/backups/page.tsx → listBackups, backupPolicy"),

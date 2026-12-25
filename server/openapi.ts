@@ -1166,6 +1166,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/projects/{project}/flows": ["409"],
   // A report whose context is past 16 KiB, or a body past 64 KiB (4 Dec 2026).
   "POST /v1/feedback": ["413"],
+  // A message past its files' limit; no support door on an install that is not hosted.
+  "* /v1/support-cases": ["404", "413"],
+  "POST /v1/support-cases/{id}/messages": ["413"],
+  "POST /v1/support-cases/{id}/close": ["413"],
   // A mail that cannot be turned off, with the reason (FOL-199, hosted fuzz).
   "PATCH /v1/me/notifications": ["409"],
   // Every status a route file returns on purpose, from the sweep

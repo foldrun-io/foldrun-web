@@ -89,6 +89,7 @@ next-env.d.ts
 /tests/status-routes.test.ts
 /tests/stripe.test.ts
 /tests/support-view.test.ts
+/tests/support-cases-ops.test.ts
 /tests/admin-api-contract.test.ts
 /tests/account-delete-op.test.ts
 /tests/admin-op.ts
