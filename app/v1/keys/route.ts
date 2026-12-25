@@ -116,6 +116,10 @@ async function postOnce(req: NextRequest) {
     }
     // A service account's key also requires a person who manages the project.
     if (raw.serviceAccount !== undefined) return await mintServiceKey(req, raw);
+    // A misspelt field or role is refused, never dropped: `projcts` made a key for every project, and an
+    // unknown role an editor's (dev, 25 Dec 2026).
+    for (const f of Object.keys(raw)) if (!KEY_FIELDS.has(f)) return refuse(`${f} is not a field of a key: it takes label, role, projects, expires, requireCustomer and modelAccess; an A2A key takes purpose, project, flows, maxTasks, label and expires`, 400);
+    if (raw.role !== undefined && raw.role !== null && (!isRole(raw.role) || raw.role === "owner")) return refuse("role is viewer, editor or admin", 400);
     const body = raw as {
       tenant?: string;
       label?: string;
@@ -215,6 +219,9 @@ function serviceKeyExpiry(v: unknown): Date {
   if (!at || at.getTime() > max + 60_000) throw new ApiError(`a service account's key lives at most ${SERVICE_KEY_MAX_DAYS} days (expires: 30d, 90d, or a number of days up to ${SERVICE_KEY_MAX_DAYS}) — rotate it before it ends`, 400);
   return at;
 }
+
+/** What POST /v1/keys reads, by the names it has here (server/project-request-names.ts). */
+const KEY_FIELDS = new Set(["tenant", "label", "workspace", "workspaces", "access", "role", "expires", "purpose", "flows", "maxTasks", "requireCustomer", "modelAccess"]);
 
 /**
  * Mint a key a project's service account owns (In/Out S2): an A2A key (the
