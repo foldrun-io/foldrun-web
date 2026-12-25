@@ -310,6 +310,45 @@ export const SHAPES: Record<string, Shape> = {
       }),
     }),
   },
+  "GET /v1/projects/{project}/snapshots": {
+    query: [{ name: "limit", description: "1–500, default 100; newest first" }],
+    response: obj({
+      ok: bool,
+      snapshots: arr(obj({
+        snapshotId: str("what a run takes, and DELETE …/snapshots?id="),
+        files: { ...int, description: "files in it" },
+        bytes: { ...int, description: "unpacked size" },
+        compressedBytes: { ...int, description: "the archive's size" },
+        createdAt: str("when it was first sent"),
+        expiresAt: str("when it goes if no run uses it (7 days from the last send)"),
+        runIds: arr(str(), "the runs that used it; it is kept as long as any of them is"),
+        current: { ...bool, description: "the shared session's code now: it cannot be deleted" },
+      })),
+      total: { ...int, description: "how many this project has, past limit too" },
+      organization: obj({
+        unused: { ...int, description: "snapshots no run has used, in every project of the organization" },
+        maxUnused: { ...int, description: "the most of those at once: a send past it is refused (422)" },
+        bytes: { ...int, description: "unpacked size of all of them, used or not" },
+        maxBytes: { ...int, description: "the most of that" },
+      }),
+    }),
+  },
+  "DELETE /v1/projects/{project}/snapshots": {
+    query: [
+      { name: "id", description: "the one to delete; this or before, never both" },
+      { name: "before", description: "every one last sent before this moment: a date and time with its zone (2026-12-10T00:00:00Z)" },
+    ],
+    noBody: "What goes is named by ?id= or ?before=.",
+    response: obj({
+      ok: bool,
+      deleted: arr(str(), "the ids that went"),
+      kept: arr(obj({
+        snapshotId: str(),
+        reason: { type: "string", enum: ["in_use", "shared_current", "moving", "delete_failed"], description: "in_use: a run that has not ended works on it; shared_current: the shared session's code; moving: a project of the organization is being moved; delete_failed: the store did not answer, ask again" },
+      }), "with before: the ones that matched and stayed (with id a kept one is a 409 or 503)"),
+      more: { ...bool, description: "with before: more match than one call deletes (500); ask again" },
+    }),
+  },
   "POST /v1/projects/{project}/snapshots": {
     noBody: "the body is the folder as a .tar.gz (core snapshot-archive.ts, what `foldrun snapshot push` makes), sent as application/gzip with a Content-Length, at most 50 MB compressed; not JSON",
     response: obj({

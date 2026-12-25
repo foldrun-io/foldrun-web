@@ -1228,7 +1228,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/projects/{project}/sessions/{context}/owner": ["403", "503"],
   "* /v1/projects/{project}/sessions/{context}/trust": ["403", "409", "503"],
   "* /v1/projects/{project}/shares": ["409"],
-  "* /v1/projects/{project}/snapshots": ["411", "413"],
+  "POST /v1/projects/{project}/snapshots": ["411", "413"],
+  "DELETE /v1/projects/{project}/snapshots": ["404", "409", "503"],
   "* /v1/projects/{project}/source": ["422"],
   "* /v1/projects/{project}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
