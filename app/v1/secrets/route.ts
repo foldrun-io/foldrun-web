@@ -56,6 +56,9 @@ export async function GET(req: NextRequest) {
   }
 }
 
+const SECRET_FIELDS = new Set(["name", "value", "oauth2", "service_account", "file", "ssh", "api", "client_cert", "identity", "token_exchange",
+  "scopes", "refresh_token_expires_in", "sites", "create_only", "project", "projects", "workspace", "workspaces"]);
+
 async function putOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
@@ -87,6 +90,9 @@ async function putOnce(req: NextRequest) {
       workspaces?: unknown;
       projects?: unknown;
     };
+    // `type: "api"` beside a value was dropped, and the secret saved as a plain value (dev, 25 Dec 2026).
+    const unknown = Object.keys(body).find((f) => !SECRET_FIELDS.has(f));
+    if (unknown) return refuse(`${unknown} is not a field of a secret: its kind is the field that holds it — value, api, oauth2, service_account, ssh, client_cert, identity, token_exchange or file`, 400);
     if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
     if (!body.name) return refuse("expected { name }", 400);
     if (body.sites !== undefined && !isSiteList(body.sites)) return refuse("sites is a list of domains, like [\"api.example.com\", \"*.example.com\"]", 400);

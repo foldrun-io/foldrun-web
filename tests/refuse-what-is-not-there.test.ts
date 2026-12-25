@@ -68,3 +68,10 @@ test("deleting a file or a secret answers 404 when there is none, 200 when there
   assert.equal((await secret("CRM_TOKEN")).status, 200);
   assert.equal((await secret("CRM_TOKEN")).status, 404);
 });
+
+test("a secret with a field nobody reads is refused, and nothing is saved", async () => {
+  const res = await secrets.PUT(req("/v1/secrets", "PUT", { name: "SHEET", type: "api", value: "https://docs.example.com/x" }));
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /type is not a field of a secret/);
+  assert.equal((await secrets.DELETE(req("/v1/secrets", "DELETE", { name: "SHEET" }))).status, 404);
+});
