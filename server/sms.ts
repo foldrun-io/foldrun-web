@@ -3,10 +3,12 @@
 // only for cloudagent.ir not foldrun.io foldrun gets integrated with
 // tiwillio").
 //
-//   CloudAgent → Kavenegar's verify/lookup with a template (cloudhost D166):
-//     the template on CloudAgent's Kavenegar account holds the words, its
-//     %token is the code. Key: FOLDRUN_CLOUDAGENT_KAVENEGAR_API_KEY (env);
-//     template: sms.kavenegar_template_cloudagent (console).
+//   CloudAgent → Melipayamak, the family's provider in Iran (owner, 25 Dec
+//     2026; it was Kavenegar), with an approved template on its shared service
+//     line, which also reaches numbers that refuse advertising: the template
+//     holds the words, its {0} is the code. FOLDRUN_CLOUDAGENT_MELIPAYAMAK_KEY
+//     (env) is "username:API key"; the template's number is
+//     sms.melipayamak_template_cloudagent (console).
 //   foldrun → Twilio Programmable Messaging: our own text, from a Messaging
 //     Service (MG…) or a number. FOLDRUN_TWILIO_ACCOUNT_SID and
 //     FOLDRUN_TWILIO_AUTH_TOKEN (env); sms.twilio_sender (console).
@@ -34,21 +36,21 @@ import crypto from "node:crypto";
 import { CODE_LIFETIME_TEXT } from "@/server/code-lifetime";
 
 export type SmsProvider =
-  | { kind: "kavenegar"; key: string; template: string }
+  | { kind: "melipayamak"; user: string; key: string; template: string }
   | { kind: "twilio"; sid: string; token: string; sender: string };
 
-const KAVENEGAR_KEY = /^[A-Za-z0-9+/=_-]{16,200}$/;
+const MELIPAYAMAK_KEY = /^([^\s:]{3,100}):([\x21-\x7e]{8,200})$/;
 const TWILIO_SID = /^AC[0-9a-f]{32}$/;
 const TWILIO_TOKEN = /^[0-9a-f]{32}$/;
-const TEMPLATE = /^[A-Za-z0-9_-]{1,60}$/;
+const TEMPLATE = /^\d{1,12}$/;
 const SENDER = /^(MG[0-9a-f]{32}|\+[1-9][0-9]{6,14})$/;
 
 /** The brand's own provider, fully configured, or null. */
 export function smsProvider(brand: Brand): SmsProvider | null {
   if (brand === "cloudagent") {
-    const key = process.env.FOLDRUN_CLOUDAGENT_KAVENEGAR_API_KEY?.trim() ?? "";
-    const template = settingText("FOLDRUN_CLOUDAGENT_KAVENEGAR_TEMPLATE")?.trim() ?? "";
-    return KAVENEGAR_KEY.test(key) && TEMPLATE.test(template) ? { kind: "kavenegar", key, template } : null;
+    const key = MELIPAYAMAK_KEY.exec(process.env.FOLDRUN_CLOUDAGENT_MELIPAYAMAK_KEY?.trim() ?? "");
+    const template = settingText("FOLDRUN_CLOUDAGENT_MELIPAYAMAK_TEMPLATE")?.trim() ?? "";
+    return key && TEMPLATE.test(template) ? { kind: "melipayamak", user: key[1]!, key: key[2]!, template } : null;
   }
   const sid = process.env.FOLDRUN_TWILIO_ACCOUNT_SID?.trim() ?? "";
   const token = process.env.FOLDRUN_TWILIO_AUTH_TOKEN?.trim() ?? "";
@@ -64,8 +66,8 @@ export function smsAvailable(brand: Brand): boolean {
 
 const SEND_TIMEOUT_MS = 10_000;
 
-/** Kavenegar wants an Iranian number as it is dialled at home: 09… */
-const kavenegarReceptor = (e164: string) => (e164.startsWith("+98") ? `0${e164.slice(3)}` : e164);
+/** Melipayamak wants an Iranian number as it is dialled at home: 09… */
+const melipayamakReceptor = (e164: string) => (e164.startsWith("+98") ? `0${e164.slice(3)}` : e164);
 
 /** Text a code. True once the provider accepted it; false for any refusal,
  *  error or timeout (the caller then empties the code, as for a mail that
@@ -77,19 +79,22 @@ export async function sendSmsCode(brand: Brand, phone: string, code: string): Pr
   // A plain timer, not AbortSignal.timeout: it must hold the event loop (lessons).
   const timer = setTimeout(() => ac.abort(), SEND_TIMEOUT_MS);
   try {
-    if (p.kind === "kavenegar") {
-      // The key is in Kavenegar's path; everything else goes in the body, never the query.
-      const res = await fetch(`https://api.kavenegar.com/v1/${encodeURIComponent(p.key)}/verify/lookup.json`, {
+    if (p.kind === "melipayamak") {
+      // The call its own Node client makes (npm melipayamak, sendByBaseNumber); everything in the body, never the query.
+      const res = await fetch("https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ receptor: kavenegarReceptor(phone), token: code, template: p.template }),
+        body: new URLSearchParams({ username: p.user, password: p.key, to: melipayamakReceptor(phone), text: code, bodyId: p.template }),
         signal: ac.signal,
         redirect: "error",
       });
-      const body = (await res.json().catch(() => null)) as { return?: { status?: number } } | null;
-      const status = body?.return?.status ?? res.status;
-      if (res.ok && status === 200) return true;
-      opsLog("warn", "auth.sms_not_sent", { provider: "kavenegar", status });
+      const body = (await res.json().catch(() => null)) as { Value?: unknown; RetStatus?: unknown } | null;
+      // Taken: status 1 with a long message id. A refusal is a short number, some of them inside an ordinary 200.
+      const value = String(body?.Value ?? "");
+      if (res.ok && body?.RetStatus === 1 && /^\d{12,}$/.test(value)) return true;
+      // Its own 0 means a wrong user name or key, so an answer that is not its JSON must never be logged as one.
+      const status = !res.ok ? res.status : /^-?\d{1,4}$/.test(value) ? Number(value) : typeof body?.RetStatus === "number" ? body.RetStatus : null;
+      opsLog("warn", "auth.sms_not_sent", { provider: "melipayamak", ...(status === null ? { reason: "unreadable" } : { status }) });
       return false;
     }
     const params = new URLSearchParams({ To: phone, Body: `Your ${BRAND_NAMES[brand]} code is ${code}. It works for ${CODE_LIFETIME_TEXT}. Do not share it.` });
@@ -130,7 +135,7 @@ export const SMS_LIMITS = {
   install: { limit: 300, windowSec: 3_600 },
   /** Twilio only (any country): one number range, by its first 8 characters
    *  of E.164 (+1415555…), a day — premium-rate ranges are where toll fraud
-   *  is run. Kavenegar reaches Iranian mobiles only, where a range is whole
+   *  is run. Melipayamak reaches Iranian mobiles only, where a range is whole
    *  operators. Twilio's own Geo Permissions are the other half (owner). */
   perRangeDay: { limit: 30, windowSec: 86_400 },
 } as const;

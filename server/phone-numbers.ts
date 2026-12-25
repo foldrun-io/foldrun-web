@@ -2,7 +2,7 @@
 //
 // Every number is kept and compared in E.164 (`+989121234567`), so one
 // number is one person whatever way it was typed. What a brand accepts is
-// the brand's: CloudAgent texts through Kavenegar, which reaches Iranian
+// the brand's: CloudAgent texts through Melipayamak, which reaches Iranian
 // mobiles, so only those (`09…`, `9…`, `+989…`, `00989…`, `989…`, Persian or
 // Arabic digits allowed, as cloudhost's D49); foldrun texts through Twilio,
 // so any number written with its country code (`+…` or `00…`), 8 to 15
