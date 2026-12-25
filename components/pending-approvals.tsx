@@ -51,6 +51,8 @@ interface Gate {
   agent: string;
   question: string;
   asked: boolean;
+  /** An approval on a run the reader started: someone else must give it. */
+  needsSecondPerson?: boolean;
   startedAt: string;
   waitingSince: string;
   /** FOL-669: the run's budget holds this gate — answered by naming it. */
@@ -80,6 +82,48 @@ export function announceDecision(runId: string, step?: number) {
 /** Why a row's answer or decision did not go through. */
 export function RowRefusal({ why }: { why?: string }) {
   return why ? <span role="alert" className="basis-full text-xs text-danger">{why}</span> : null;
+}
+
+/** The banner's headline: whose move it is. Approvals of the reader's own runs
+ *  are someone else's, and a question wants an answer, not an approval. */
+export function gatesTitle(gates: Pick<Gate, "asked" | "needsSecondPerson">[], runs: number): string {
+  const n = gates.length;
+  if (gates.every((g) => g.asked)) return n === 1 ? $t("components.pending-approvals.aRunWaitsForYourAnswer") : $t("components.pending-approvals.questionsWaitForYourAnswer", { n: String(n) });
+  if (gates.every((g) => g.needsSecondPerson)) return n === 1 ? $t("components.pending-approvals.yourRunWaitsForSomeoneElse") : $t("components.pending-approvals.yourRunsWaitForSomeoneElse", { n: String(n) });
+  if (gates.some((g) => g.asked || g.needsSecondPerson)) return $t("components.pending-approvals.gatesAreWaiting", { n: String(n) });
+  return n === 1
+    ? $t("components.pending-approvals.aRunIsWaitingForYour")
+    : runs === 1
+      ? $t("components.pending-approvals.gatesInOneRunAreWaiting", { length: String(n) })
+      : $t("components.pending-approvals.gatesInRunsAreWaitingFor", { length: String(n), length1: String(runs) });
+}
+
+/** A gate row's controls. A question is answered on the run page, where there
+ *  is room to type; the starter of a run is never offered its approval. */
+export function GateRowActions({ gate: g, href, busy, onDecide }: {
+  gate: Pick<Gate, "asked" | "needsSecondPerson" | "budget">;
+  href: string;
+  busy: boolean;
+  onDecide: (decision: "approve" | "reject") => void;
+}) {
+  return (
+    <>
+      {g.needsSecondPerson && <span className="text-xs text-fg-secondary">{$t("components.pending-approvals.someoneElseMustApprove")}</span>}
+      {!g.asked && !g.needsSecondPerson && (
+        <Button size="xs" variant="primary" disabled={busy} onClick={() => onDecide("approve")}>
+          {g.budget ? $t("components.pending-approvals.budgetContinueOnce") : $t("components.pending-approvals.approve2")}
+        </Button>
+      )}
+      {!g.asked && (
+        <Button size="xs" variant="danger-outline" disabled={busy} onClick={() => onDecide("reject")}>
+          {g.budget ? $t("components.pending-approvals.budgetStop") : $t("components.pending-approvals.reject")}
+        </Button>
+      )}
+      <Link href={href} className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
+        {g.asked ? $t("components.pending-approvals.answer") : $t("components.pending-approvals.review")}
+      </Link>
+    </>
+  );
 }
 
 const key = (g: { runId: string; at: number }) => `${g.runId}#${g.at}`;
@@ -260,11 +304,7 @@ export function PendingApprovals() {
         {gates.length > 0 && (
         <div className="flex items-center gap-2 font-medium">
           <span className="inline-flex size-2 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden />
-          {gates.length === 1
-            ? $t("components.pending-approvals.aRunIsWaitingForYour")
-            : runs.length === 1
-              ? $t("components.pending-approvals.gatesInOneRunAreWaiting", { length: String(gates.length) })
-              : $t("components.pending-approvals.gatesInRunsAreWaitingFor", { length: String(gates.length), length1: String(runs.length) })}
+          {gatesTitle(gates, runs.length)}
         </div>
         )}
         <ul className="mt-1.5 space-y-1">
@@ -292,18 +332,12 @@ export function PendingApprovals() {
                   </Tooltip>
                 )}
                 <span className="text-xs text-fg-muted">{waitedFor(g.waitingSince)}</span>
-                <Button size="xs" variant="primary" disabled={busy.has(key(g))} onClick={() => decide(g, "approve")}>
-                  {g.budget ? $t("components.pending-approvals.budgetContinueOnce") : $t("components.pending-approvals.approve2")}
-                </Button>
-                <Button size="xs" variant="danger-outline" disabled={busy.has(key(g))} onClick={() => decide(g, "reject")}>
-                  {g.budget ? $t("components.pending-approvals.budgetStop") : $t("components.pending-approvals.reject")}
-                </Button>
-                <Link
+                <GateRowActions
+                  gate={g}
                   href={`/dashboard/${g.workspace}/runs/${g.runId}${tenantParam.replace("&", "?")}`}
-                  className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline"
-                >
-                  {$t("components.pending-approvals.review")}
-                </Link>
+                  busy={busy.has(key(g))}
+                  onDecide={(decision) => void decide(g, decision)}
+                />
                 <RowRefusal why={gateError[openingKey(g)]} />
               </li>
             )),

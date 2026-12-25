@@ -77,6 +77,13 @@ export function heldByHooks(step: Pick<StepRecord, "status" | "gate">): { hook: 
   return step.status === "awaiting-approval" && step.gate?.kind === "hook" && !step.gate.answer ? step.gate.asks ?? [] : null;
 }
 
+/** What an open gate wants from a person: an answer to an `ask:`, or a yes or
+ *  no. The browser's reading of core's isQuestionStep: a step that also asks
+ *  for approval, or that a hook holds, is an approval. */
+export function gateAsks(step: Pick<StepRecord, "status" | "gate" | "ask" | "approve">): "answer" | "approval" {
+  return step.ask?.trim() && !step.approve && !heldByHooks(step) ? "answer" : "approval";
+}
+
 const STEP_RANK: Record<string, number> = {
   pending: 0,
   "awaiting-approval": 2,

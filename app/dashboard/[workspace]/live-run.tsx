@@ -33,7 +33,8 @@ import { useHydrated } from "@/components/browser-value";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { RunTimeline, traceEvents, stepSpan, fmtDur } from "@/components/run-timeline";
 import { stepInputs, stepOutputs, fmtTokens, fmtBytes, fmtCached, fmtTokenDetail, fmtTokenLine, promptCacheNote, type StepRef, deniedPaths } from "@/components/step-io-model";
-import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor, heldByHooks } from "@/components/live-run-model";
+import { GateActions } from "@/components/gate-actions";
+import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor, heldByHooks, gateAsks } from "@/components/live-run-model";
 import type { RunOutputFile } from "@/lib/store";
 import { refusalText } from "@/lib/run-output-refusal";
 import { BrowserTheater } from "@/components/run-browser";
@@ -125,7 +126,11 @@ export function LiveRun({
   page,
   stepMoney,
   creditsPerUsd = null,
+  startedByViewer = false,
 }: {
+  /** The person reading the page started this run: its approvals are someone
+   *  else's to give, its questions still theirs to answer. */
+  startedByViewer?: boolean;
   /** On the run's own page: draw the header, the callout and the facts. */
   page?: RunPageHead;
   /** On the run's own page the answer is already above: keep only the live
@@ -850,10 +855,10 @@ export function LiveRun({
                 key={`g${i}`}
                 tone="warning"
                 icon={<Hand />}
-                title={$t("workspace.live-run.stepIsWaitingForYou", { v0: String(i + 1), agent: String(st.agent) })}
-                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{st.ask && !heldByHooks(st) ? $t("workspace.live-run.answer") : $t("workspace.live-run.reviewAndDecide")}</Button>}
+                title={startedByViewer && gateAsks(st) === "approval" ? $t("workspace.live-run.stepWaitsForSomeoneElse", { n: String(i + 1), agent: String(st.agent) }) : $t("workspace.live-run.stepIsWaitingForYou", { v0: String(i + 1), agent: String(st.agent) })}
+                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{gateAsks(st) === "answer" ? $t("workspace.live-run.answer") : startedByViewer ? $t("workspace.live-run.review") : $t("workspace.live-run.reviewAndDecide")}</Button>}
               >
-                <p className="break-words text-fg-secondary">{heldByHooks(st) ? $t("workspace.live-run.hooksHoldStart", { why: heldByHooks(st)!.map((a) => `${a.hook}: ${a.reason}`).join("; ") }) : st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : $t("workspace.live-run.approveItToRunOrReject")}</p>
+                <p className="break-words text-fg-secondary">{heldByHooks(st) ? $t("workspace.live-run.hooksHoldStart", { why: heldByHooks(st)!.map((a) => `${a.hook}: ${a.reason}`).join("; ") }) : st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : startedByViewer ? $t("workspace.live-run.someoneElseMustApprove") : $t("workspace.live-run.approveItToRunOrReject")}</p>
               </Callout>
             ),
           )}
@@ -1290,7 +1295,7 @@ export function LiveRun({
             <Callout tone="warning" className="mb-4 p-3 sm:p-4" bodyClassName="space-y-3">
               <span className="flex items-center gap-2 text-sm font-medium text-fg">
                 <Hand className="size-4 shrink-0 text-warning" aria-hidden />
-                {heldByHooks(step) ? $t("workspace.live-run.hooksAskBeforeStart") : step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : $t("workspace.live-run.waitingForYouBeforeThisStep")}
+                {heldByHooks(step) ? $t("workspace.live-run.hooksAskBeforeStart") : step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : startedByViewer ? $t("workspace.live-run.waitingForApprovalBeforeThisStep") : $t("workspace.live-run.waitingForYouBeforeThisStep")}
               </span>
               {/* FOL-794: which hooks hold it, and why, in their own words. */}
               {heldByHooks(step)?.map((a) => (
@@ -1395,21 +1400,20 @@ export function LiveRun({
                 workspace={workspace}
                 tenant={tenant}
                 path={$t("workspace.live-run.flowsMd", { v0: String(run.flow ?? "flow") })}
-                label={step.ask && !heldByHooks(step) ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                label={gateAsks(step) === "answer" ? $t("workspace.live-run.yourAnswerItReachesTheStep") : startedByViewer ? $t("workspace.live-run.whyYouReject") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 value={notes[i] ?? ""}
                 onChange={(next) => setNotes((n) => ({ ...n, [i]: next }))}
-                placeholder={step.ask && !heldByHooks(step) ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                placeholder={gateAsks(step) === "answer" ? $t("workspace.live-run.yourAnswerItReachesTheStep") : startedByViewer ? $t("workspace.live-run.whyYouReject") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 rows={2}
                 className={cn(inputBase, "py-2 text-[13px]")}
               />
-              <span className="flex items-center justify-end gap-2">
-                <Button size="md" variant="danger-outline" onClick={() => decide("reject", i)} disabled={busy}>
-                  {$t("workspace.live-run.reject")}
-                </Button>
-                <Button size="md" variant="primary" onClick={() => decide("approve", i)} disabled={busy}>
-                  {$t("workspace.live-run.approve")}
-                </Button>
-              </span>
+              <GateActions
+                asks={gateAsks(step)}
+                startedByViewer={startedByViewer}
+                answered={(notes[i] ?? "").trim() !== ""}
+                busy={busy}
+                onDecide={(decision) => void decide(decision, i)}
+              />
             </Callout>
           )}
           {/* A refused decision stays said after its gate closed, beside the
