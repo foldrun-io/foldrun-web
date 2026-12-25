@@ -29,9 +29,11 @@ if (url) {
 
 /** Every mail that would have gone: nothing leaves this test. */
 const mails: { to: string[]; subject: string; text: string }[] = [];
+let mailDown = false;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (to: RequestInfo | URL, init?: RequestInit) => {
   if (!String(to instanceof Request ? to.url : to).includes("api.resend.com")) return realFetch(to, init);
+  if (mailDown) return Response.json({ message: "down" }, { status: 422 });
   const m = JSON.parse(String(init?.body)) as { to: string | string[]; subject: string; text: string };
   mails.push({ to: [m.to].flat(), subject: m.subject, text: m.text });
   return Response.json({ id: "mail" });
@@ -84,7 +86,7 @@ test("a case, from the member who opens it to the answer and back", opts, async 
   const cli = { origin: "cli-login" as const };
   const key = async (t: string, who: string, role: "admin" | "viewer", extra?: typeof cli, projects: string[] | null = null) => (await createApiKey(t, `${who} ${++sent}`, at(who), undefined, role, projects, extra)).key;
   const ana = await key(T, "ana", "admin", cli), benLaptop = await key(T, "ben", "viewer", cli), benDesktop = await key(T, "ben", "viewer", cli);
-  const ci = await key(T, "ben", "viewer"), narrow = await key(T, "ana", "admin", undefined, ["one"]), stranger = await key(T2, "cat", "admin", cli);
+  const ci = await key(T, "ben", "viewer"), robot = await key(T, "ana", "admin"), narrow = await key(T, "ana", "admin", undefined, ["one"]), stranger = await key(T2, "cat", "admin", cli);
   await ormRequired().execute(sql`INSERT INTO console_operators (id, email, role, created_by) VALUES (${`op_${n}`}, ${at("op")}, 'operator', 'test')`);
 
   assert.equal((await doors.list.GET(req("GET", "", null))).status, 401);
@@ -95,13 +97,13 @@ test("a case, from the member who opens it to the answer and back", opts, async 
   const told = mails.find((m) => m.to.includes(at("op")));
   assert.ok(told && told.subject.includes(`#${k.number}`) && told.text.includes(good.body), "the operators are told");
 
-  // His other computer is him; the admin reads all; a hand-made key, an admin of one project and another organization read nothing.
+  // His other computer is him; the admin reads all; a hand-made key (an admin's too), an admin of one project and another organization read nothing.
   const file = (await json(await doors.one.GET(req("GET", `/${k.id}`, benDesktop), ctx({ id: k.id })), 200)).messages[0].files[0];
   await json(await doors.one.GET(req("GET", `/${k.id}`, ana), ctx({ id: k.id })), 200);
   const got = await doors.file.GET(req("GET", `/${k.id}/files/${file.id}`, ana), ctx({ id: k.id, fileId: file.id }));
   assert.deepEqual([got.status, await got.text(), got.headers.get("x-content-type-options")], [200, "line 1", "nosniff"]);
   assert.match(got.headers.get("content-disposition")!, /^attachment;.*log\.txt/);
-  for (const other of [ci, narrow, stranger]) {
+  for (const other of [ci, robot, narrow, stranger]) {
     assert.deepEqual((await json(await doors.list.GET(req("GET", "", other)), 200)).cases, []);
     await json(await doors.one.GET(req("GET", `/${k.id}`, other), ctx({ id: k.id })), 404);
     await json(await doors.file.GET(req("GET", `/${k.id}/files/${file.id}`, other), ctx({ id: k.id, fileId: file.id })), 404);
@@ -127,6 +129,24 @@ test("a case, from the member who opens it to the answer and back", opts, async 
   assert.equal(mails.length, before + 1, "opening an open case tells nobody");
   await json(await doors.messages.POST(req("POST", `/${k.id}/messages`, benLaptop, { body: "Still stops" }), ctx({ id: k.id })), 201);
   assert.equal(mails.at(-1)!.to[0], at("op"));
+
+  // A mail that cannot go never undoes what was saved, and is said in the log.
+  const said: string[] = [], real = console.error;
+  console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
+  mailDown = true;
+  try { await json(await doors.messages.POST(req("POST", `/${k.id}/messages`, benLaptop, { body: "And now?" }), ctx({ id: k.id })), 201); await tellCustomer(answered, "x"); } finally { mailDown = false; console.error = real; }
+  for (const event of ["support.operators_not_told", "support.customer_not_told"]) assert.ok(said.some((l) => l.includes(event)), `${event}: ${said.join("\n")}`);
+
+  // Past the hour's limit: 429 with when to come back, and the same key is taken afterwards.
+  const { rateLimit, rateLimitReset } = await import("@/platform/cache");
+  const hour = `support-case:user:${ben.id}`;
+  for (let i = 0; i < 60; i++) await rateLimit(hour, 60, 3600);
+  const late = () => { const r = req("POST", `/${k.id}/messages`, benLaptop, { body: "Once more" }); r.headers.set("idempotency-key", `late-${n}`); return r; };
+  const slow = await doors.messages.POST(late(), ctx({ id: k.id }));
+  assert.equal(slow.status, 429);
+  assert.ok(Number(slow.headers.get("retry-after")) > 0 && !slow.headers.has("x-foldrun-no-replay"));
+  await rateLimitReset(hour);
+  await json(await doors.messages.POST(late(), ctx({ id: k.id })), 201);
 
   // One request sent twice is one case.
   const same = () => { const r = req("POST", "", benLaptop, good); r.headers.set("idempotency-key", `twice-${n}`); return r; };

@@ -1,9 +1,8 @@
 // A file of a support case, always a download with its type forced: what somebody sent never opens as a page here.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse } from "@/server/api";
 import { contentDisposition } from "@/server/content-disposition";
-import { caseCaller, caseRefusal } from "@/server/support-cases";
+import { caseCaller, caseRefused } from "@/server/support-cases";
 import { caseFile } from "@/platform/support-cases";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string; fileId: string }> }) {
@@ -20,6 +19,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string;
       },
     });
   } catch (err) {
-    return errorResponse(caseRefusal(err));
+    return caseRefused(req, err);
   }
 }

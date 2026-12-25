@@ -2,12 +2,14 @@
 // the body limit, and the mail when a case waits on somebody.
 //
 // A person is one viewer however they sign in: their sessions and their own `foldrun login` keys read the same cases. Any
-// other key reads what it opened itself. An owner or admin of the whole organization reads every case in it.
+// other key, an admin's too, reads what it opened itself. A person who is an owner or admin of the whole organization reads
+// every case in it.
 
-import type { NextRequest } from "next/server";
-import { ApiError, cliLoginPerson, requireCaller, requireHosted } from "@/server/api";
+import type { NextRequest, NextResponse } from "next/server";
+import { ApiError, cliLoginPerson, errorResponse, requireCaller, requireHosted } from "@/server/api";
 import type { Actor } from "@/server/auth";
-import { refuseWhenLimited } from "@/server/limits";
+import { NO_REPLAY_HEADER } from "@/server/idempotency";
+import { refuseWhenLimited, tooManyAttempts } from "@/server/limits";
 import { findMember } from "@/server/users";
 import { dashboardOf, platformSend } from "@/server/email";
 import { opsError } from "@/lib/ops-log.ts";
@@ -18,7 +20,7 @@ import * as fa from "./mail-fa.ts";
 
 /** Three files of 2 MB as base64, the message beside them, and the JSON around both. */
 export const CASE_BODY_MAX = Math.ceil((CASE_LIMITS.files * CASE_LIMITS.fileBytes * 4) / 3) + 256 * 1024;
-/** Cases and messages one person, or one key, may send an hour. */
+/** Cases and messages one person may send an hour; the keys with no person behind them share one hour in an organization. */
 const SENT_PER_HOUR = 60;
 
 export const viewerOf = (tenant: string, actor: Pick<Actor, "id" | "role" | "workspaces" | "kind"> & { name: string }): CaseViewer => ({
@@ -26,7 +28,7 @@ export const viewerOf = (tenant: string, actor: Pick<Actor, "id" | "role" | "wor
   actor: `${actor.kind}:${actor.id}`,
   userId: actor.kind === "user" ? actor.id : null,
   person: actor.name.includes("@") ? actor.name.trim().toLowerCase() : null,
-  all: actor.workspaces === null && (actor.role === "owner" || actor.role === "admin"),
+  all: actor.kind === "user" && actor.workspaces === null && (actor.role === "owner" || actor.role === "admin"),
 });
 
 /** The caller as a viewer of cases. An install with no operators to answer has no such door. */
@@ -39,7 +41,15 @@ export async function caseCaller(req: NextRequest, write = false): Promise<{ who
   return { who: viewerOf(tenant, person ?? actor), actor };
 }
 
-export const limited = (who: CaseViewer) => refuseWhenLimited(`support-case:${who.tenant}:${who.actor}`, SENT_PER_HOUR, 3600);
+/** A 429 is never kept under the Idempotency-Key: the same message sent again after Retry-After is taken then. */
+function forNow(req: NextRequest, res: NextResponse): NextResponse {
+  if (req.headers.get("idempotency-key")?.trim()) res.headers.set(NO_REPLAY_HEADER, "1");
+  return res;
+}
+export async function limited(req: NextRequest, who: CaseViewer): Promise<NextResponse | null> {
+  const slow = await refuseWhenLimited(who.userId ? `support-case:user:${who.userId}` : `support-case:${who.tenant}:keys`, SENT_PER_HOUR, 3600);
+  return slow && forNow(req, slow);
+}
 
 /** The JSON body, whole or refused. */
 export async function caseBody(req: NextRequest): Promise<unknown> {
@@ -55,8 +65,11 @@ export async function caseBody(req: NextRequest): Promise<unknown> {
   }
 }
 
-/** A platform refusal as the door answers it. */
-export const caseRefusal = (err: unknown): unknown => (err instanceof CaseError ? new ApiError(err.message, err.status) : err);
+/** A refusal as the door answers it; a day's limit is one to try again later, as the hour's is. */
+export function caseRefused(req: NextRequest, err: unknown): NextResponse {
+  if (err instanceof CaseError && err.status === 429) return forNow(req, tooManyAttempts(3600, err.message));
+  return errorResponse(err instanceof CaseError ? new ApiError(err.message, err.status) : err) as NextResponse;
+}
 
 /** A line of the message for a mail: enough to know what it is about. */
 const start = (s: string) => { const one = s.replace(/\s+/g, " ").trim(), cut = [...one].slice(0, 600).join(""); return cut === one ? one : `${cut}…`; };
@@ -66,7 +79,9 @@ export async function tellSupport(who: CaseViewer, k: SupportCase, body: string)
   try {
     const brand = await teamBrand(who.tenant), to = await operatorsToTell(await caseAssignee(k.id));
     const text = `${who.person ?? "An API key"} of ${who.tenant} (${BRAND_NAMES[brand]}) wrote on support case #${k.number}, ${k.severity} severity: ${k.subject}\n\n${start(body)}\n\nAnswer it in the operator console, under Support.\n`;
-    await Promise.all(to.map((address) => platformSend(platformAccount(), address, `Support case #${k.number}: ${k.subject}`, text, { plainLinks: true }, "account")));
+    const sent = await Promise.all(to.map((address) => platformSend(platformAccount(), address, `Support case #${k.number}: ${k.subject}`, text, { plainLinks: true }, "account")));
+    const failed = sent.find((r) => !r.ok);
+    if (failed && !failed.ok) throw new Error(failed.error);
   } catch (err) {
     opsError("support.operators_not_told", err, { tenant: who.tenant });
   }
@@ -77,12 +92,13 @@ export async function tellCustomer(k: { id: string; tenant: string; userId: stri
   try {
     const member = k.userId ? await findMember(k.tenant, { id: k.userId }) : null;
     if (!member) return;
-    const brand = await teamBrand(k.tenant), name = BRAND_NAMES[brand], url = `${dashboardOf(brand)}/dashboard/help/cases/${k.id}`;
+    const brand = await teamBrand(k.tenant), name = BRAND_NAMES[brand], url = `${dashboardOf(brand)}/dashboard/help/cases/${k.id}${k.tenant === "default" ? "" : `?tenant=${encodeURIComponent(k.tenant)}`}`;
     const m = brand === "cloudagent" ? fa.caseAnsweredMail(k.number, k.subject, start(body), url, name) : {
       subject: `${name} support answered: ${k.subject}`,
       text: `${name} support answered your case #${k.number}, "${k.subject}":\n\n${start(body)}\n\nRead it all and answer in the dashboard:\n${url}\n`,
     };
-    await platformSend(k.tenant, member.email, m.subject, m.text, { plainLinks: true }, "account", undefined, brand);
+    const sent = await platformSend(k.tenant, member.email, m.subject, m.text, { plainLinks: true }, "account", undefined, brand);
+    if (!sent.ok) throw new Error(sent.error);
   } catch (err) {
     opsError("support.customer_not_told", err, { tenant: k.tenant });
   }

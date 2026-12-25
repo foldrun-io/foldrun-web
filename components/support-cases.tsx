@@ -4,7 +4,7 @@
 // it again. The pages (app/dashboard/help/cases) read; these call /v1/support-cases.
 
 import { $t } from "@/i18n";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Paperclip, Plus, X } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
@@ -24,19 +24,27 @@ const base64 = async (f: File) => {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
-const filesBody = (files: File[]) => Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, data: await base64(f) })));
+/** A file's type as the browser knows it, or by its ending: some systems name none for a log, or their own for a CSV. */
+const BY_ENDING: Record<string, string> = { txt: "text/plain", log: "text/plain", md: "text/plain", csv: "text/csv", json: "application/json" };
+const typeOf = (f: File, types: string[]) => (types.includes(f.type) ? f.type : BY_ENDING[f.name.split(".").at(-1)?.toLowerCase() ?? ""] ?? f.type);
+const filesBody = (files: File[], types: string[]) => Promise.all(files.map(async (f) => ({ name: f.name, type: typeOf(f, types), data: await base64(f) })));
 
 /** One call at a time, with what the server said when it refused. */
 function useSend() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One message, one key: sent again after a lost answer it is written (and mailed) once; with a word changed it is another.
+  const last = useRef<{ what: string; key: string } | null>(null);
   const send = async <T,>(tenant: string, path: string, body: () => Promise<unknown> | unknown): Promise<T | null> => {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant }, body: JSON.stringify(await body()) });
+      const json = JSON.stringify(await body()), what = `${path}\n${json}`;
+      if (last.current?.what !== what) last.current = { what, key: crypto.randomUUID() };
+      const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": last.current.key }, body: json });
       const data = (await res.json().catch(() => ({}))) as T & { error?: string };
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      last.current = null;
       return data;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -52,10 +60,10 @@ function useSend() {
 export function CaseFiles({ files, onFiles, limits }: { files: File[]; onFiles: (f: File[]) => void; limits: CaseLimits }) {
   const [wrong, setWrong] = useState<string | null>(null);
   const picker = useFilePicker({
-    accept: limits.types.join(","),
+    accept: [...limits.types, ".log", ".md"].join(","),
     multiple: true,
     onFiles: (picked) => {
-      const all = [...files, ...picked], bad = picked.find((f) => !limits.types.includes(f.type)), big = picked.find((f) => f.size > limits.fileBytes);
+      const all = [...files, ...picked], bad = picked.find((f) => !limits.types.includes(typeOf(f, limits.types))), big = picked.find((f) => f.size > limits.fileBytes);
       if (bad) setWrong($t("help.cases.fileType", { name: bad.name }));
       else if (big) setWrong($t("help.cases.fileBig", { name: big.name, mb: limits.fileBytes / 1024 / 1024 }));
       else if (all.length > limits.files) setWrong($t("help.cases.fileMany", { n: limits.files }));
@@ -101,7 +109,7 @@ export function NewCaseButton({ tenant, limits, categories, severities }: { tena
   const [files, setFiles] = useState<File[]>([]);
   const ready = v.subject.trim().length >= 3 && v.category !== "" && v.body.trim() !== "";
   const submit = async () => {
-    const made = await send<{ case: { id: string } }>(tenant, "/v1/support-cases", async () => ({ ...v, files: await filesBody(files) }));
+    const made = await send<{ case: { id: string } }>(tenant, "/v1/support-cases", async () => ({ ...v, files: await filesBody(files, limits.types) }));
     if (!made) return;
     setOpen(false);
     setV(blank);
@@ -140,7 +148,7 @@ export function NewCaseButton({ tenant, limits, categories, severities }: { tena
                 <Textarea value={v.body} maxLength={limits.body} rows={6} onChange={(e) => setV({ ...v, body: e.target.value })} dir="auto" />
               </Field>
               <CaseFiles files={files} onFiles={setFiles} limits={limits} />
-              {error && <Callout tone="danger">{error}</Callout>}
+              {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
             </DialogBody>
             <DialogFooter>
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>{$t("help.cases.cancel")}</Button>
@@ -159,7 +167,7 @@ export function CaseReply({ tenant, id, closed, limits }: { tenant: string; id: 
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const submit = async () => {
-    if (!(await send(tenant, `/v1/support-cases/${id}/messages`, async () => ({ body, files: await filesBody(files) })))) return;
+    if (!(await send(tenant, `/v1/support-cases/${id}/messages`, async () => ({ body, files: await filesBody(files, limits.types) })))) return;
     setBody("");
     setFiles([]);
     router.refresh();
@@ -171,7 +179,7 @@ export function CaseReply({ tenant, id, closed, limits }: { tenant: string; id: 
           <Textarea value={body} maxLength={limits.body} rows={4} onChange={(e) => setBody(e.target.value)} dir="auto" />
         </Field>
         <CaseFiles files={files} onFiles={setFiles} limits={limits} />
-        {error && <Callout tone="danger">{error}</Callout>}
+        {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
         <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={!body.trim() || busy}>{busy ? $t("help.cases.sending") : $t("help.cases.send")}</Button>
         </div>
@@ -207,7 +215,7 @@ export function CaseState({ tenant, id, closed }: { tenant: string; id: string; 
                 <Segmented label={$t("help.cases.wasSolved")} value={solved} onChange={setSolved} role="radiogroup" items={[{ key: "yes", label: $t("help.cases.solvedYes") }, { key: "no", label: $t("help.cases.solvedNo") }]} />
               </div>
             )}
-            {error && <Callout tone="danger">{error}</Callout>}
+            {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
           </DialogBody>
           <DialogFooter>
             <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>{$t("help.cases.cancel")}</Button>
