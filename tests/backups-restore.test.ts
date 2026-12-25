@@ -2,9 +2,9 @@
 // restored to a point in its history (dry run with diffs, refused without
 // the name typed back, then done — and undoable), and a restore request.
 //
-//   node --import ./tests/register.mjs --test tests/backups-restore.test.ts
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/backups-restore.test.ts
 
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,6 +13,9 @@ import path from "node:path";
 process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-backups-"));
 delete process.env.FOLDRUN_DEV_NO_AUTH;
 delete process.env.FOLDRUN_DATABASE_URL;
+// The page is rendered here too, outside a request: no cookie, no language chosen.
+mock.module("next/headers", { namedExports: { cookies: async () => ({ get: () => undefined, getAll: () => [], has: () => false }), headers: async () => new Headers() } });
+mock.module("next/navigation", { namedExports: { useRouter: () => ({ refresh() {}, push() {} }), usePathname: () => "/dashboard/settings/backups", useSearchParams: () => new URLSearchParams(), redirect: () => { throw new Error("redirect"); }, notFound: () => { throw new Error("404"); } } });
 const { NextRequest } = await import("next/server");
 const restoreRoute = await import("../app/v1/projects/[workspace]/restore/route.ts");
 const backupsRoute = await import("../app/v1/organization/backups/route.ts");
@@ -157,6 +160,49 @@ test("backups: the account sees the snapshots it is in, the policy, and its work
   assert.ok(body.policy.covers.length > 0);
   assert.equal(body.projects[0].name, "desk");
   assert.equal(body.projects[0].history, true);
+});
+
+test("backed up continuously, the policy says so and only gains fields; the page promises no nightly snapshot", async () => {
+  const get = async () => (await (await backupsRoute.GET(new NextRequest("http://x/v1/organization/backups", { headers: auth() }))).json()).policy;
+  const nightly = await get();
+  assert.equal(nightly.mode, "nightly");
+  process.env.FOLDRUN_BACKUP_MODE = "continuous";
+  try {
+    const p = await get();
+    assert.deepEqual([p.mode, p.restoreDays, p.objectDays], ["continuous", 14, 30]);
+    for (const k of ["schedule", "keepLocal", "keepOffsiteDays", "encrypted", "covers", "excludes"]) assert.ok(k in p, `an older client still finds ${k}`);
+    assert.equal(typeof p.schedule, "string");
+    assert.equal(typeof p.keepLocal, "number");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { default: Page } = await import("../app/dashboard/settings/backups/page.tsx");
+    const html = async (tenant: string) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ tenant }) })).replace(/<[^>]*>/g, " ");
+    const said = await html("nobody-yet");
+    assert.match(said, /any moment of the last 14 days/);
+    assert.match(said, /kept for 30 days/);
+    assert.doesNotMatch(said, /night|03:30|Snapshots|on the server/i);
+    delete process.env.FOLDRUN_BACKUP_MODE;
+    const old = await html("nobody-yet");
+    assert.match(old, /nightly at 03:30/);
+    assert.match(old, /after the next nightly backup/);
+  } finally {
+    delete process.env.FOLDRUN_BACKUP_MODE;
+  }
+});
+
+test("every line of either policy has its words in the dashboard's languages", async () => {
+  const { backupPolicy } = await import("@/platform/backups");
+  const english = Object.values((JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../components/platform-english.json"), "utf8")) as { backupItem: Record<string, string> }).backupItem);
+  for (const [mode, driver] of [["continuous", "s3"], ["nightly", "s3"], ["nightly", "fs"]]) {
+    const before = { mode: process.env.FOLDRUN_BACKUP_MODE, driver: process.env.FOLDRUN_STORAGE_DRIVER };
+    process.env.FOLDRUN_BACKUP_MODE = mode;
+    process.env.FOLDRUN_STORAGE_DRIVER = driver;
+    const p = backupPolicy();
+    if (before.mode === undefined) delete process.env.FOLDRUN_BACKUP_MODE;
+    else process.env.FOLDRUN_BACKUP_MODE = before.mode;
+    if (before.driver === undefined) delete process.env.FOLDRUN_STORAGE_DRIVER;
+    else process.env.FOLDRUN_STORAGE_DRIVER = before.driver;
+    for (const line of [...p.covers, ...p.excludes, ...(mode === "nightly" ? [p.schedule] : [])]) assert.ok(english.includes(line), `${mode}: "${line}"`);
+  }
 });
 
 test("a restore request is recorded and listed; a viewer cannot ask; bad input is a 400", async () => {

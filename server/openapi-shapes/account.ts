@@ -273,8 +273,13 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/organization/backups": {
     response: obj({
       policy: obj({
-        schedule: str(), keepLocal: int, keepOffsiteDays: nullable(int),
-        encrypted: { ...bool, description: "the job's rule; each archive says whether it was" },
+        mode: str("nightly | continuous: archives made once a night, or a database and files backed up as they change"),
+        schedule: str(),
+        keepLocal: { ...int, description: "archives kept on the server; 0 when continuous" },
+        keepOffsiteDays: nullable(int),
+        restoreDays: { ...nullable(int), description: "continuous: the database can be put back to any moment of this many days" },
+        objectDays: { ...nullable(int), description: "continuous: how long a replaced or deleted file is kept" },
+        encrypted: { ...bool, description: "the rule; each archive says whether it was" },
         covers: arr(str()), excludes: arr(str()),
       }),
       last: { ...nullable(BackupRecord), description: "the newest archive holding this organization" },

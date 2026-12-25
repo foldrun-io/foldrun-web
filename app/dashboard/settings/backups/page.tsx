@@ -1,7 +1,8 @@
 // Settings → Advanced → Backups. What is backed up and how often, the snapshots this
 // account is in, and the two ways back: restore a workspace's source from
 // its own history (self-serve, here), or ask the operator to restore runs,
-// state, storage or the database from a nightly archive.
+// state, storage or the database: from a nightly archive, or, where the
+// platform is backed up continuously (policy.mode), to a moment.
 
 import { withLearnMore } from "@/components/learn-more";
 import { fromPlatformEnglish } from "@/components/value-labels";
@@ -32,6 +33,8 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
   const canWrite = role === null || can(role, "project:write");
   const canAsk = (role === null || can(role, "project:manage")) && scope === null;
   const policy = backupPolicy();
+  // The hosted platform keeps no nightly archive: nothing here may promise one.
+  const continuous = policy.mode === "continuous";
   const backups = await listBackups(tenant);
   const requests = await listRestoreRequests(tenant);
   const last = backups[0] ?? null;
@@ -50,20 +53,22 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       <SettingsSection id="covered">
         <SettingsCard
           title={$t("settings.backups-page.whatIsBackedUp")}
-          description={withLearnMore($t("settings.backups-page.thePlatformBacksUpEveryAccount"), "backups-and-restore#seeing-your-snapshots")}
+          description={withLearnMore($t("settings.backups-page.thePlatformBacksUpEveryAccount"), "backups-and-restore#what-is-backed-up")}
           hint={withLearnMore($t("settings.backups-page.everyChangeToAWorkspaceS"), "backups-and-restore#restoring-a-project-yourself")}
         >
           <div className="space-y-5 text-sm text-fg-secondary">
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
               <dt className="text-fg-muted">{$t("settings.backups-page.howOften")}</dt>
-              <dd className="text-fg">{fromPlatformEnglish("backupItem", policy.schedule)}</dd>
+              <dd className="text-fg">{continuous ? $t("settings.backups-page.allTheTime") : fromPlatformEnglish("backupItem", policy.schedule)}</dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.kept")}</dt>
               <dd className="text-fg">
-                {$t("settings.backups-page.theLastOnTheServer", { keepLocal: policy.keepLocal })}{policy.keepOffsiteDays ? $t("settings.backups-page.andDaysOffIt", { keepOffsiteDays: policy.keepOffsiteDays }) : ""}
+                {continuous
+                  ? $t("settings.backups-page.keptContinuous", { restoreDays: policy.restoreDays ?? 0, objectDays: policy.objectDays ?? 0 })
+                  : <>{$t("settings.backups-page.theLastOnTheServer", { keepLocal: policy.keepLocal })}{policy.keepOffsiteDays ? $t("settings.backups-page.andDaysOffIt", { keepOffsiteDays: policy.keepOffsiteDays }) : ""}</>}
               </dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.encrypted")}</dt>
-              <dd className="text-fg">{policy.encrypted ? $t("settings.backups-page.yesEveryArchiveIsEncryptedOn") : $t("settings.backups-page.word_no")}</dd>
-              <dt className="text-fg-muted">{$t("settings.backups-page.lastBackup")}</dt>
+              <dd className="text-fg">{policy.encrypted ? (continuous ? $t("settings.backups-page.word_yes") : $t("settings.backups-page.yesEveryArchiveIsEncryptedOn")) : $t("settings.backups-page.word_no")}</dd>
+              {!continuous && <><dt className="text-fg-muted">{$t("settings.backups-page.lastBackup")}</dt>
               <dd className="min-w-0">
                 {last ? (
                   <span className="flex flex-wrap items-center gap-1.5 text-fg">
@@ -75,7 +80,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
                 ) : (
                   <span className="text-fg-muted">{$t("settings.backups-page.noneRecordedForThisAccountYet2", { value: databaseEnabled() ? "" : $t("settings.backups-page.thisInstallHasNoBackupIndex") })}</span>
                 )}
-              </dd>
+              </dd></>}
             </dl>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
@@ -99,7 +104,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection id="snapshots" title={$t("settings.backups-page.snapshots")} description={$t("settings.backups-page.eachNightlyArchiveThatHoldsThis")} action={backups.length ? <span className="text-sm tabular-nums text-fg-muted">{digits(backups.length)}</span> : undefined}>
+      {!(continuous && backups.length === 0) && <SettingsSection id="snapshots" title={$t("settings.backups-page.snapshots")} description={$t("settings.backups-page.eachNightlyArchiveThatHoldsThis")} action={backups.length ? <span className="text-sm tabular-nums text-fg-muted">{digits(backups.length)}</span> : undefined}>
         {backups.length === 0 ? (
           <EmptyState icon={<Archive />} title={$t("settings.backups-page.noSnapshotsYet")} description={$t("settings.backups-page.theyAppearHereAfterTheNext")} />
         ) : (
@@ -126,7 +131,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
             </ul>
           </div>
         )}
-      </SettingsSection>
+      </SettingsSection>}
 
       <SettingsSection
         id="restore"
@@ -139,7 +144,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       <SettingsSection
         id="request"
         title={$t("settings.backups-page.requestARestore")}
-        description={withLearnMore($t("settings.backups-page.runsStateStorageFilesAndThe"), "backups-and-restore#asking-for-a-restore-from-a-snapshot")}
+        description={withLearnMore(continuous ? $t("settings.backups-page.askForAnyMoment", { restoreDays: String(policy.restoreDays) }) : $t("settings.backups-page.runsStateStorageFilesAndThe"), "backups-and-restore#asking-for-a-restore")}
       >
         <RequestRestore workspaces={workspaces.map((w) => w.name)} backups={backups.map((b) => ({ id: b.id, at: b.at }))} canAsk={canAsk} requests={requests} />
       </SettingsSection>

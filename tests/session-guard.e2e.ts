@@ -7,12 +7,12 @@
 //
 //   FOLDRUN_E2E=1 node --import ./tests/register.mjs --test tests/session-guard.e2e.ts
 //
-// The server and the switches: e2e-dashboard.ts. Run it with E2E_START=1 too:
-// only from the built server does Chromium keep a page in its back/forward
-// cache.
+// The server and the switches: e2e-dashboard.ts. Chromium drops a no-store
+// page from its back/forward cache when the cookies change, so here it asks
+// for the page anew (25 Dec 2026, the built server too); each run says which.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { base, BUILT, closeDashboard, openDashboard, signedIn, type Context, type Page } from "./e2e-dashboard.ts";
+import { base, closeDashboard, openDashboard, signedIn, type Context, type Page } from "./e2e-dashboard.ts";
 
 const ON = process.env.FOLDRUN_E2E === "1";
 const skip = !ON && "set FOLDRUN_E2E=1";
@@ -62,7 +62,6 @@ test("a page thawed after the session ended elsewhere is blank, then the sign-in
   await page.waitForURL(/\/login/);
   const thawed = await page.evaluate(() => sessionStorage.getItem("thawed"));
   t.diagnostic(thawed ? "the page came from the back/forward cache" : "the page was asked for anew");
-  if (BUILT) assert.ok(thawed, "the built server's page is kept by the back/forward cache, or this test proves nothing");
   await context.close();
 });
 
