@@ -2,6 +2,9 @@
 
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
+import { sendWrite } from "@/components/send-write";
+import { Toast } from "@foldrun/ui/react/toast";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Trash2 } from "lucide-react";
@@ -27,10 +30,12 @@ export function DeleteLibraryItem({
   const [confirm, confirmDialog] = useConfirm();
   // The library is the team's instructions: an admin's (instructions:write).
   const mayInstruct = useCan("instructions:write");
+  const [error, setError] = useState<string | null>(null);
   if (!mayInstruct) return null;
   return (
     <>
       {confirmDialog}
+      {error && <Toast ms={8000} onDone={() => setError(null)}>{error}</Toast>}
       <Tooltip label={$t("library.manage.delete")}>
       <Button
         variant="ghost"
@@ -41,12 +46,13 @@ export function DeleteLibraryItem({
           if (!(await confirm({ title: $t("library.manage.deleteFromTheLibrary", { name: String(name) }), confirmLabel: $t("library.manage.delete") }))) return;
           // For standard skills the folder is the unit, not the SKILL.md file.
           const target = wholeFolder ? path.replace(/\/(SKILL|tool)\.md$/, "") : path;
-          await fetch(teamShelfPath(kind), {
+          const failed = await sendWrite(teamShelfPath(kind), {
             method: "DELETE",
             headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
             body: JSON.stringify({ path: target }),
           });
-          router.refresh();
+          setError(failed && $t("library.manage.couldNotDelete", { name, reason: failed }));
+          if (!failed) router.refresh();
         }}
       >
         <Trash2 />

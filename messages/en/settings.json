@@ -389,7 +389,8 @@
     "providerPreset": "Provider",
     "customProvider": "Custom OAuth 2.0",
     "providerDocs": "OAuth setup for {name}",
-    "aCredentialAgentsUseByNameText": "Manage the credentials agents and tools use to sign in to services."
+    "aCredentialAgentsUseByNameText": "Manage the credentials agents and tools use to sign in to services.",
+    "couldNotDelete": "{name} was not deleted: {reason}"
   },
   "customers": {
     "anAdminWithEveryWorkspaceChanges": "An admin with every {@workspace.one} changes these.",

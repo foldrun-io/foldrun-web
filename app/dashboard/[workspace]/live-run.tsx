@@ -59,6 +59,8 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { EstimatedCost, estimatedCostHelp } from "@/components/estimated-cost";
 import { moneyAt, costAt } from "@/components/money";
 import { creditsRateOf, creditsToUsd } from "@/lib/credits";
+import { sendWrite } from "@/components/send-write";
+import { Toast } from "@foldrun/ui/react/toast";
 import type { StepMoney } from "@/server/run-charges";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
 // Mirrored from store.ts#runVerdict, for the same reason.
@@ -559,15 +561,17 @@ export function LiveRun({
   // changes meaning with the run's state rather than two buttons that are
   // wrong half the time — you cannot stop a finished run, and deleting a
   // live one would strand its sandbox.
+  const [actionError, setActionError] = useState<string | null>(null);
   const stop = async () => {
     setBusy(true);
     try {
-      await fetch(`/v1/projects/${workspace}/runs/${run.id}/stop`, {
+      const failed = await sendWrite(`/v1/projects/${workspace}/runs/${run.id}/stop`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       });
+      setActionError(failed && $t("workspace.live-run.couldNotStop", { reason: failed }));
       // A stopped run is no longer waiting on anyone either.
-      announceDecision(run.id);
+      if (!failed) announceDecision(run.id);
       router.refresh();
     } finally {
       setBusy(false);
@@ -582,11 +586,12 @@ export function LiveRun({
     }))) return;
     setBusy(true);
     try {
-      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}`, {
+      const failed = await sendWrite(`/v1/projects/${workspace}/runs/${run.id}`, {
         method: "DELETE",
         headers: { "x-foldrun-organization": tenant },
       });
-      if (res.ok) {
+      setActionError(failed && $t("workspace.live-run.couldNotDelete", { reason: failed }));
+      if (!failed) {
         router.push(
           `/dashboard/${workspace}/runs${tenant !== "default" ? `?tenant=${tenant}` : ""}`,
         );
@@ -711,6 +716,7 @@ export function LiveRun({
   // the rest in the menu.
   const actions = (
     <>
+      {actionError && <Toast ms={8000} onDone={() => setActionError(null)}>{actionError}</Toast>}
       {page?.nav}
       {!finished && (
         <Button size="md" variant="danger-outline" onClick={() => void stop()} disabled={busy}>

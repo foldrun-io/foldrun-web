@@ -1,6 +1,8 @@
 "use client";
 
 import { $t } from "@/i18n";
+import { sendWrite } from "@/components/send-write";
+import { Toast } from "@foldrun/ui/react/toast";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Chip, Tag } from "@foldrun/ui/react/page";
@@ -16,6 +18,7 @@ import { useCan } from "@/components/role";
 export function GalleryDrift({ tenant, name, status }: { tenant: string; name: string; status: "current" | "differs" }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Replacing the library copy is the team's instructions: an admin's.
   const mayInstruct = useCan("instructions:write");
   if (status === "current") {
@@ -29,6 +32,7 @@ export function GalleryDrift({ tenant, name, status }: { tenant: string; name: s
   }
   return (
     <span className="inline-flex items-center gap-1.5">
+      {error && <Toast ms={8000} onDone={() => setError(null)}>{error}</Toast>}
       <Tooltip label={$t("library.gallery-drift.installedFromTheGalleryButNot")}>
         <span>
           <Chip tone="warn">{$t("library.gallery-drift.galleryDiffers")}</Chip>
@@ -41,13 +45,14 @@ export function GalleryDrift({ tenant, name, status }: { tenant: string; name: s
           e.preventDefault();
           e.stopPropagation();
           setBusy(true);
-          await fetch("/v1/organization/gallery", {
+          const failed = await sendWrite("/v1/organization/gallery", {
             method: "POST",
             headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
             body: JSON.stringify({ tool: name }),
           });
           setBusy(false);
-          router.refresh();
+          setError(failed && $t("library.gallery-drift.couldNotUpdate", { name, reason: failed }));
+          if (!failed) router.refresh();
         }}
         className="text-xs font-medium text-link underline underline-offset-2 disabled:opacity-50"
       >

@@ -1000,7 +1000,9 @@
     "someoneElseMustApprove": "You started this run, so someone else must approve this. You can still reject it.",
     "waitingForApprovalBeforeThisStep": "Waiting for approval before this agent runs.",
     "whyYouReject": "Optional: why, if you reject",
-    "review": "Review"
+    "review": "Review",
+    "couldNotStop": "Not stopped: {reason}",
+    "couldNotDelete": "Not deleted: {reason}"
   },
   "observe-page": {
     "30Days": "30 days",
