@@ -101,13 +101,17 @@ export default async function AgentPage({
   // opens its page, so the Edit tab can repair it (Codex).
   let ownNetworkRaw: unknown;
   let ownComputeRaw: unknown;
-  // The file's bytes as the editor's key: a change made on the right (the
-  // network card) reloads the editor on the left (Codex, 13 Dec 2026).
-  let agentRevision = "";
+  // The file and its version, handed to the editor: a change made on the
+  // right (the network card) is taken by a clean editor on the left, and the
+  // editor's own save leaves it as it is. The bytes used to be its key, so
+  // every save threw the box away with the caret, what was typed since and
+  // its "Saved" (25 Dec 2026).
+  let agentText: string | undefined;
+  let agentSha: string | undefined;
   try {
-    const text = fs.readFileSync(agentFile, "utf8");
-    agentRevision = createHash("sha256").update(text).digest("hex").slice(0, 16);
-    const front = configMatter(text).data;
+    agentText = fs.readFileSync(agentFile, "utf8");
+    agentSha = createHash("sha256").update(agentText).digest("hex");
+    const front = configMatter(agentText).data;
     ownNetworkRaw = front.network;
     ownComputeRaw = front.compute;
   } catch {
@@ -178,7 +182,7 @@ export default async function AgentPage({
           its file open on the left, the rest on the right. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={<span className="font-mono text-sm">{`${agent}/agent.md`}</span>} className="lg:sticky lg:top-4 lg:self-start">
-          <GuardedEditor key={agentRevision} workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />
+          <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} initialContent={agentText} fileSha={agentSha} />
         </Panel>
         <div className="min-w-0 space-y-8">
 

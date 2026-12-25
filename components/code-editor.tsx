@@ -220,7 +220,13 @@ export function CodeEditor({
     if (!v) return;
     const current = v.state.doc.toString();
     if (current !== value) {
-      v.dispatch({ changes: { from: 0, to: current.length, insert: value } });
+      // Only what differs, so the cursor stays where it is (a save's answer
+      // changes the final newline alone).
+      let from = 0;
+      while (from < current.length && from < value.length && current[from] === value[from]) from++;
+      let end = 0;
+      while (end < current.length - from && end < value.length - from && current[current.length - 1 - end] === value[value.length - 1 - end]) end++;
+      v.dispatch({ changes: { from, to: current.length - end, insert: value.slice(from, value.length - end) } });
     }
   }, [value]);
 

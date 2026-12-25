@@ -220,9 +220,13 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   const [textDraft, setTextDraft] = useState(raw);
   const [textBase, setTextBase] = useState({ text: raw, sha: rawSha });
   const textDirty = textDraft !== textBase.text;
+  // The texts saves made here have replaced: the page's copy is one of them
+  // until its refresh lands, and is not taken for a newer file.
+  const [replaced, setReplaced] = useState<string[]>([]);
+  if (replaced.length && raw === textBase.text) setReplaced([]);
   // The file moved on and the text holds no edits (or is exactly the file
-  // now, as after its own save): it follows the file.
-  if (raw !== textBase.text && (!textDirty || textDraft === raw)) {
+  // now): it follows the file.
+  if (raw !== textBase.text && !replaced.includes(raw) && (!textDirty || textDraft === raw)) {
     setTextBase({ text: raw, sha: rawSha });
     setTextDraft(raw);
   }
@@ -1051,7 +1055,13 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
           diagnostics={diagnostics}
           goToLine={goTo}
           onCursorLine={setCursorLine}
-          onSaved={(before, after) => {
+          onSaved={({ before, after, sha, sent }) => {
+            // What the server stored is the base now, text and hash: it may
+            // differ from what was sent (one final newline). Text typed while
+            // the save was on its way stays, unsaved, over that base.
+            setReplaced((r) => [...r, before].filter((t) => t !== after));
+            setTextBase({ text: after, sha });
+            setTextDraft((now) => (now === sent ? after : now));
             setHistory(recordEdit(historyRef.current, before, after));
             say($t("workspace.flows-spine.saved"), "good");
             router.refresh();

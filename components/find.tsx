@@ -16,6 +16,7 @@ import { $rich, $t } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { rank, groupHits, pagesFor, type FindHit, type FindKind } from "./find-model";
+import { useShortcut } from "./mod-key";
 import { workspaceOf } from "./nav-model";
 import { Tag } from "@foldrun/ui/react/page";
 import { Button } from "@foldrun/ui/react/button";
@@ -96,6 +97,7 @@ export function Find({ tenant: defaultTenant, showMembers }: { tenant: string; s
   // query starts at the top without an effect resetting anything.
   const [cursor, setCursor] = useState<{ q: string; href: string; title: string } | null>(null);
   const listId = useId();
+  const findKey = useShortcut("K");
   const focusBeforeOpen = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -269,7 +271,7 @@ export function Find({ tenant: defaultTenant, showMembers }: { tenant: string; s
           <span>{$rich("components.find.move", { kbd: (chunks) => <kbd className="font-mono">{chunks}</kbd> })}</span>
           <span>{$rich("components.find.open", { kbd: (chunks) => <kbd className="font-mono">{chunks}</kbd> })}</span>
           <span>{$rich("components.find.escClose", { kbd: (chunks) => <kbd className="font-mono">{chunks}</kbd> })}</span>
-          <span className="ms-auto">{$rich("components.find.fOrKFromAnywhere", { kbd: (chunks) => <kbd className="font-mono">{chunks}</kbd> })}</span>
+          <span className="ms-auto">{$rich("components.find.fOrKFromAnywhere", { key: findKey, kbd: (chunks) => <kbd className="font-mono">{chunks}</kbd> })}</span>
         </div>
       </DialogContent>
     </Dialog>

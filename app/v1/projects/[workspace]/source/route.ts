@@ -92,10 +92,13 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
         by,
         ...(message ? { message } : {}),
       });
-      const sha256 = fileSha256(readWorkspaceFileSent(tenant, workspace, path));
+      // The writer ends a text file with one newline: a caller that goes on
+      // editing takes the text the hash is of, not the one it sent.
+      const stored = readWorkspaceFileSent(tenant, workspace, path);
+      const sha256 = fileSha256(stored);
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       await flushRevisions({ tenant, workspace });
-      return NextResponse.json({ ok: true, path, sha256, issues });
+      return NextResponse.json({ ok: true, path, sha256, ...(stored.content !== submitted ? { content: stored.content } : {}), issues });
     });
   } catch (err) {
     return errorResponse(err);
