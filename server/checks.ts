@@ -18,7 +18,8 @@ import { ruleForWhere, type ScanFinding } from "@/lib/scan";
 
 /** One finding about a file being saved, as the save route answers it. */
 export interface SaveIssue {
-  level: "error" | "warn";
+  /** "info": a note, as the Checks page shows it (a field nothing reads). */
+  level: "error" | "warn" | "info";
   rule: string;
   where: string;
   message: string;
@@ -85,12 +86,12 @@ export function saveCheck(tenant: string, workspace: string, raw: string, conten
     return candidates.some(p => possiblyPresent(() => statPlain(path.join(dir, p), { root: dir, noParentLinks: true }).isFile()));
   }
   const issues = checkProjectFiles(tenant, workspace, tree, checked.paths)
-    .filter((f) => f.file === rel && f.level !== "info")
+    .filter((f) => f.file === rel)
     .map((f): SaveIssue => {
       const where = `${f.file}${f.line ? `:${f.line}` : ""}`;
       const reference = f.rule === "flow/config" && /^(\[\[(flow:)?([a-z0-9-]+)\]\]) does not exist in this deploy$/.exec(f.message);
       if (reference && couldHideTarget(reference[3], !!reference[2])) return { level: "warn", rule: f.rule, where, message: `Could not verify ${reference[1]} with an incomplete inventory` };
-      return { level: f.level === "error" ? "error" : "warn", rule: f.rule, where, message: f.message };
+      return { level: f.level, rule: f.rule, where, message: f.message };
     });
   const unread = skipped.length + (checked.coverage.skippedCount ?? 0);
   if (unread) issues.push({ level: "warn", rule: "check/coverage", where: rel, message: `Checked ${total - unread} of ${total} project files` });

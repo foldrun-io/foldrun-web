@@ -13,7 +13,7 @@
 
 import { dashboardJson } from "@/components/dashboard-response";
 import { DELIVERY_STATUS_LABEL, labelOf } from "@/components/value-labels";
-import { $el, $rich, $t } from "@/i18n";
+import { $el, $rich, $t, digits } from "@/i18n";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Chip, EmptyState, Callout } from "@foldrun/ui/react/page";
@@ -201,7 +201,7 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
                         <span className="ms-1 text-xs text-fg-subtle">{$rich("workspace.triggers-webhook-deliveries.next", { localTime: $el(<LocalTime iso={d.nextAttemptAt} />) })}</span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-fg-tertiary">{d.attempts}</td>
+                    <td className="px-3 py-3 text-fg-tertiary">{digits(d.attempts)}</td>
                     <td className="px-3 py-3 text-fg-tertiary">{d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : d.lastError ?? "—"}</td>
                     <td className="px-3 py-3 text-end">
                       {runs && (
@@ -227,10 +227,10 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
                         <ul className="space-y-1 text-xs">
                           {d.attemptLog.map((a) => (
                             <li key={`${a.n}-${a.at}`} className="flex flex-wrap gap-x-3">
-                              <span className="text-fg-subtle">#{a.n}{a.manual ? $t("workspace.triggers-webhook-deliveries.manualMark") : ""}</span>
+                              <span className="text-fg-subtle">#{digits(a.n)}{a.manual ? $t("workspace.triggers-webhook-deliveries.manualMark") : ""}</span>
                               <span className="text-fg-muted"><LocalTime iso={a.at} /></span>
                               <span className={a.error ? "text-danger" : "text-success"}>{a.statusCode ? `HTTP ${a.statusCode}` : a.error}</span>
-                              <span className="text-fg-subtle">{$t("workspace.triggers-webhook-deliveries.ms", { durationMs: String(a.durationMs) })}</span>
+                              <span className="text-fg-subtle">{$t("workspace.triggers-webhook-deliveries.ms", { durationMs: a.durationMs })}</span>
                               {a.response && <code className="max-w-full truncate text-fg-tertiary">{a.response}</code>}
                             </li>
                           ))}
@@ -247,7 +247,7 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
       {total > PAGE && (
         <div className="flex items-center gap-2 text-sm">
           <button className={buttonVariants({ variant: "ghost" })} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{$t("workspace.triggers-webhook-deliveries.newer")}</button>
-          <span className="text-xs text-fg-subtle">{$t("workspace.triggers-webhook-deliveries.of", { offset: String(offset + 1), total: String(Math.min(total, offset + PAGE)), total2: String(total) })}</span>
+          <span className="text-xs text-fg-subtle">{$t("workspace.triggers-webhook-deliveries.of", { offset: offset + 1, total: Math.min(total, offset + PAGE), total2: total })}</span>
           <button className={buttonVariants({ variant: "ghost" })} disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{$t("workspace.triggers-webhook-deliveries.older")}</button>
         </div>
       )}

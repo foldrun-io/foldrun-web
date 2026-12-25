@@ -130,7 +130,7 @@ export function SessionList() {
           ? $t("profile.sessions.ending2")
           : others.length === 0
             ? $t("profile.sessions.noOtherDevices")
-            : $t("profile.sessions.signOutOtherDevice", { length: String(others.length), v1: others.length })}
+            : $t("profile.sessions.signOutOtherDevice", { length: others.length, v1: others.length })}
       </button>
     </div>
   );

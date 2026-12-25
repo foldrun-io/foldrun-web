@@ -15,11 +15,11 @@ import { sharedRunRefusal } from "@/server/shared-agent";
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { NextRequest } from "next/server";
 import { assertWorkspaceScope, errorResponse, refuseWith, versionedRefusal, requirePermission, requirePerson, ApiError } from "@/server/api";
-import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
+import { assertMayDecideApproval, decideApproval, deliverEvent, isHookGateId } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
 import { approvalInput, askApprovalAfter, askApprovalBefore } from "@/lib/platform-hooks";
 import { opsLog } from "@/lib/ops-log";
-import { readRun } from "@/lib/store";
+import { hookGateOpen, readRun } from "@/lib/store";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -70,7 +70,7 @@ async function postOnce(
     // more. FOL-793: a `!` / `ask:` gate's opening may be named too (sg-…),
     // and then only that opening is decided. Checked again in core.
     if (body.gate !== undefined && !(typeof body.gate === "string" && /^[\w-]{1,80}$/.test(body.gate))) {
-      throw new ApiError("gate is a gate's id, as the run's agent or the inbox gives it: an approval gate (sg-…), a budget gate (bg-…) or a call waiting for approval (q_…)", 400);
+      throw new ApiError("gate is a gate's id, as the run's agent or the inbox gives it: an approval gate (sg-…), an agent a hook holds (hg-…), a budget gate (bg-…) or a call waiting for approval (q_…)", 400);
     }
     if (body.raise !== undefined && (typeof body.raise !== "number" || !Number.isFinite(body.raise))) {
       throw new ApiError("raise is an amount in USD", 400);
@@ -148,13 +148,25 @@ async function postOnce(
       }
     }
 
+    // FOL-794: agent.before hooks hold this agent's start. Decided by core on
+    // the one path every gate takes; here, by a person — signed in, or with
+    // their own `foldrun login` — never by a key made by hand.
+    let person = actor;
+    if (typeof body.gate === "string" && isHookGateId(body.gate)) {
+      person = (await requirePerson(req, "run:start", { cliLogin: true })).actor;
+      assertWorkspaceScope(person, workspace);
+      const run = readRun(tenant, workspace, runId);
+      const notOwner = run ? await sessionTurnRefusal(tenant, person, run) : null;
+      if (notOwner) return notOwner;
+    }
+
     if (body.payload !== undefined) {
       if (decision !== "approve") throw new ApiError("a payload releases a wait: event step — it cannot go with a reject", 400);
       const run = readRun(tenant, workspace, runId);
       if (!run) throw new ApiError("run not found", 404);
       const onEvent = run.steps
         .map((s, i) => ({ s, i }))
-        .filter(({ s, i }) => s.status === "awaiting-approval" && s.waitFor === "event" && (at === undefined || at === i));
+        .filter(({ s, i }) => s.status === "awaiting-approval" && s.waitFor === "event" && !hookGateOpen(s) && (at === undefined || at === i));
       if (onEvent.length === 0) {
         throw new ApiError(
           at === undefined
@@ -189,7 +201,7 @@ async function postOnce(
     if (at === undefined && body.gate === undefined && body.all !== true && (body.all === false || !pinnedBefore(req, NO_STEP_VERSION))) {
       const run = readRun(tenant, workspace, runId);
       const waiting = (run?.steps ?? []).flatMap((s, i) =>
-        s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent, ...(s.gate && !s.gate.answer ? { gate: s.gate.id } : {}) }] : [],
+        s.status === "awaiting-approval" && s.waitFor !== "event" && !hookGateOpen(s) && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent, ...(s.gate && !s.gate.answer ? { gate: s.gate.id } : {}) }] : [],
       );
       if (waiting.length > 1) {
         return versionedRefusal(
@@ -199,7 +211,9 @@ async function postOnce(
           publicBody(req, { waiting }) as Record<string, unknown>,
         );
       }
-      target = waiting.length === 1 ? waiting[0].at : -1;
+      // FOL-794: only a start a hook holds is waiting: named here, so core's
+      // refusal says which gate to name (an unnamed decision never decides it).
+      target = waiting.length === 1 ? waiting[0].at : (run?.steps ?? []).findIndex(hookGateOpen);
     }
 
     const { steps } = await decideApproval(tenant, workspace, runId, {
@@ -218,7 +232,7 @@ async function postOnce(
       // self-approval rule and only an `approvers:` list can stop it.
       // A key minted by a person carries their address as its name: it
       // decides as them, so their own run cannot be approved with their key.
-      actor: actor.kind === "user" || !actor.name.startsWith("key:") ? { email: actor.name, role: actor.role } : { email: null, role: actor.role },
+      actor: person.kind === "user" || !person.name.startsWith("key:") ? { email: person.name, role: person.role } : { email: null, role: person.role },
     });
 
     return versionedJson(req, publicBody(req, { ok: true, decision, steps }));

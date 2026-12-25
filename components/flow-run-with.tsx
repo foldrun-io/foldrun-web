@@ -10,6 +10,8 @@
 // the box into the inputs file through the source PUT — a revision like any
 // other edit, and the file `foldrun invoke <flow> --inputs <name>` reads.
 
+import { useCreditsRate } from "@/components/credits-rate";
+import { moneyAt, amountUnit, amountStep, amountToUsd, amountFromUsd } from "@/components/money";
 import { $el, $rich, $t } from "@/i18n";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { cn } from "@foldrun/ui/react/cn";
@@ -52,6 +54,8 @@ export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false 
   const [hosts, setHosts] = useState("");
   // Empty inherits the flow’s budget.
   const [budget, setBudget] = useState("");
+  const rate = useCreditsRate();
+  const budgetUsd = budget.trim() ? String(amountToUsd(budget, rate)) : "";
 
   // The sets, read fresh each time the menu or the panel opens and after a
   // save: someone may have edited evals/ since.
@@ -85,10 +89,10 @@ export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false 
   const run = async () => {
     setError(null);
     setStarted(null);
-    const budgetProblem = flowLaunchBudgetProblem(budget, ceiling);
+    const budgetProblem = flowLaunchBudgetProblem(budgetUsd, ceiling);
     if (budgetProblem) {
-      setError(budgetProblem === "minimum" ? $t("components.flow-run-with.budgetMinimum")
-        : budgetProblem === "ceiling" ? $t("components.flow-run-with.budgetCeiling", { ceiling: ceiling! })
+      setError(budgetProblem === "minimum" ? $t("components.flow-run-with.budgetMinimum", { least: moneyAt(0.01, rate) })
+        : budgetProblem === "ceiling" ? $t("components.flow-run-with.budgetCeiling", { ceiling: moneyAt(ceiling!, rate) })
         : $t("components.flow-run-with.budgetAmount"));
       return;
     }
@@ -106,13 +110,13 @@ export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false 
       const res = await fetch(`/v1/projects/${workspace}/flows/${encodeURIComponent(flow)}/run`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}), ...(budget.trim() ? { budget: Number(budget) } : {}) }),
+        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}), ...(budgetUsd ? { budget: Number(budgetUsd) } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { runId?: string; test?: boolean; error?: string; code?: string; cap?: string; ceiling?: string | number };
       if (!res.ok || !body.runId) {
         if (body.code === "cap_override" && body.cap === "budget") {
           const maximum = typeof body.ceiling === "string" && body.ceiling.startsWith("$") ? Number(body.ceiling.slice(1)) : ceiling;
-          setError(maximum === null ? $t("components.flow-run-with.budgetAmount") : $t("components.flow-run-with.budgetCeiling", { ceiling: maximum }));
+          setError(maximum === null ? $t("components.flow-run-with.budgetAmount") : $t("components.flow-run-with.budgetCeiling", { ceiling: moneyAt(maximum, rate) }));
         } else if (body.code === "cap_override" && holdHosts) {
           setError($t("components.flow-run-with.hostsCeiling"));
         } else {
@@ -294,14 +298,14 @@ export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false 
           )}
 
           <label className="mt-3 block text-xs font-medium text-fg-muted" htmlFor={`budget-${flow}`}>
-            {$t("components.flow-run-with.budget")}
+            {$t("components.flow-run-with.budget", { unit: amountUnit(rate) })}
           </label>
           <Input
             id={`budget-${flow}`}
             type="number"
-            min="0.01"
-            max={ceiling ?? 100000}
-            step="0.01"
+            min={amountStep(rate)}
+            max={amountFromUsd(ceiling ?? 100000, rate)}
+            step={amountStep(rate)}
             inputMode="decimal"
             value={budget}
             onChange={(e) => { setBudget(e.target.value); setStarted(null); }}

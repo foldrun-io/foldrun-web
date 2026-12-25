@@ -70,6 +70,20 @@ export function activeStep(run: Pick<RunRecord, "status" | "steps">): number {
   return -1;
 }
 
+/** The open question of the agent.before hooks that hold this agent's start
+ *  (FOL-794), one line per hook; null when none does. The browser's reading of
+ *  core's hookGateOpen, whose module needs a filesystem. */
+export function heldByHooks(step: Pick<StepRecord, "status" | "gate">): { hook: string; reason: string }[] | null {
+  return step.status === "awaiting-approval" && step.gate?.kind === "hook" && !step.gate.answer ? step.gate.asks ?? [] : null;
+}
+
+/** What an open gate wants from a person: an answer to an `ask:`, or a yes or
+ *  no. The browser's reading of core's isQuestionStep: a step that also asks
+ *  for approval, or that a hook holds, is an approval. */
+export function gateAsks(step: Pick<StepRecord, "status" | "gate" | "ask" | "approve">): "answer" | "approval" {
+  return step.ask?.trim() && !step.approve && !heldByHooks(step) ? "answer" : "approval";
+}
+
 const STEP_RANK: Record<string, number> = {
   pending: 0,
   "awaiting-approval": 2,
@@ -116,7 +130,7 @@ export function newer<T extends Pick<RunRecord, "status" | "steps">>(held: T, in
 export function tabTitle(run: Pick<RunRecord, "status" | "steps" | "flow" | "stopRequested">, appName = "foldrun"): string {
   const total = run.steps.length;
   const idx = activeStep(run);
-  const where = idx >= 0 ? $t("components.live-run-model.step", { v0: String(idx + 1), total: String(total) }) : "";
+  const where = idx >= 0 ? $t("components.live-run-model.step", { v0: idx + 1, total: total }) : "";
   const glyph =
     run.status === "completed" ? "✓" :
     run.status === "failed" ? (run.stopRequested ? "■" : "✗") :

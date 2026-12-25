@@ -27,7 +27,7 @@ const { Want } = await import("../components/want.tsx");
 const { RoleProvider } = await import("../components/role.tsx");
 const { NewsStarter } = await import("../components/news-starter.tsx");
 const { RunSupplyProvider } = await import("../components/run-supply.tsx");
-const { createFree, FIRST_PROJECT, WORKSPACE_NAME } = await import("../components/assistant-model.ts");
+const { createFree, FIRST_PROJECT, openStarter, WORKSPACE_NAME } = await import("../components/assistant-model.ts");
 const EN = JSON.parse(fs.readFileSync(new URL("../messages/en/first-result.json", import.meta.url), "utf8")) as { want: Record<string, string>; form: Record<string, string> };
 const FA = JSON.parse(fs.readFileSync(new URL("../messages/fa/first-result.json", import.meta.url), "utf8")) as typeof EN;
 
@@ -245,4 +245,25 @@ test("a project nobody named takes the first free name; any other refusal is sai
   let asked = 0;
   assert.deepEqual(await createFree("news", async () => (asked++, { status: 403, text: "not allowed" })), { refused: "not allowed" });
   assert.equal(asked, 1);
+});
+
+test("a name typed in the New project dialog is the News to Telegram form's, when a project may have it", () => {
+  const sent: unknown[] = [];
+  const g = globalThis as { window?: unknown };
+  g.window = { dispatchEvent: (e: CustomEvent) => sent.push(e.detail) };
+  try {
+    openStarter("new", " my-digest ");
+    openStarter("new", "My digest!");
+    openStarter("new");
+    openStarter("here", "my-digest");
+  } finally {
+    delete g.window;
+  }
+  assert.deepEqual(sent, [{ starter: "new", project: "my-digest" }, { starter: "new", project: undefined }, { starter: "new", project: undefined }, { starter: "here", project: undefined }]);
+  const form = (project?: string) => html(createElement(NewsStarter, { tenant: "default", into: null, project, create: async () => null, onCancel: () => {}, onMade: () => {} }));
+  assert.match(form("my-digest"), /id="news-project"[^>]*value="my-digest"/);
+  assert.match(form(), /id="news-project"[^>]*value="news"/);
+  // The dialog hands its name over; the assistant hands it to the form.
+  assert.match(fs.readFileSync(new URL("../components/create.tsx", import.meta.url), "utf8"), /openStarter\(starter, name\)/);
+  assert.equal(fs.readFileSync(new URL("../components/assistant.tsx", import.meta.url), "utf8").match(/<NewsStarter [^>]*project=\{starterProject\}/g)?.length, 2);
 });

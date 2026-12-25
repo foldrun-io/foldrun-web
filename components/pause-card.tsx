@@ -106,8 +106,8 @@ export function PauseCard({
         if (method === "POST" && stop) {
           const n = answer.stopped?.length ?? 0;
           const failed = answer.failed?.length ?? 0;
-          setNote($t("components.pause-card.pausedAndRunStopped", { n: String(n), v1: n }));
-          if (failed) setError($t("components.pause-card.runCouldNotBeStoppedOpen", { failed: String(failed), v1: failed }));
+          setNote($t("components.pause-card.pausedAndRunStopped", { n: n, v1: n }));
+          if (failed) setError($t("components.pause-card.runCouldNotBeStoppedOpen", { failed: failed, v1: failed }));
         }
         setReason("");
         setStop(false);

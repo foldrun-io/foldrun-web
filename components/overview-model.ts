@@ -4,7 +4,7 @@
 
 import { $t } from "@/i18n";
 import type { RunRecord } from "@/lib/store";
-import { moneyShortAt, usdDp } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
 
 const display = (r: Pick<RunRecord, "status" | "stopRequested">) =>
   r.status === "failed" && r.stopRequested ? "stopped" : r.status;
@@ -71,14 +71,14 @@ export function alertsFor(a: AlertInput): Alert[] {
   if (approvals > 0) {
     out.push({
       level: "warn",
-      text: approvals === 1 ? $t("components.overview-model.1RunIsWaitingForYour") : $t("components.overview-model.runsAreWaitingForYourApproval", { approvals: String(approvals) }),
+      text: approvals === 1 ? $t("components.overview-model.1RunIsWaitingForYour") : $t("components.overview-model.runsAreWaitingForYourApproval", { approvals }),
       href: `/dashboard/runs?status=awaiting-approval${a.qs ? `&${a.qs}` : ""}`,
     });
   }
   if (failedInDay > 0) {
     out.push({
       level: "error",
-      text: failedInDay === 1 ? $t("components.overview-model.1RunFailedInTheLast") : $t("components.overview-model.runsFailedInTheLast24", { failedInDay: String(failedInDay) }),
+      text: failedInDay === 1 ? $t("components.overview-model.1RunFailedInTheLast") : $t("components.overview-model.runsFailedInTheLast24", { failedInDay }),
       href: `/dashboard/runs?status=failed&since=today${a.qs ? `&${a.qs}` : ""}`,
     });
   }
@@ -94,21 +94,15 @@ export function alertsFor(a: AlertInput): Alert[] {
   return out.sort((x, y) => weight[x.level] - weight[y.level]);
 }
 
-export function fmtMoney(usd: number): string {
-  if (usd === 0) return "$0";
-  if (usd < 0.01) return "<$0.01";
-  return usdDp(usd, 2);
-}
-
 export function fmtAgo(ms: number): string {
   if (ms < 60_000) return $t("components.overview-model.justNow");
   const m = Math.floor(ms / 60_000);
-  if (m < 60) return $t("components.overview-model.mAgo", { m: String(m) });
+  if (m < 60) return $t("components.overview-model.mAgo", { m });
   const h = Math.floor(m / 60);
-  if (h < 48) return $t("components.overview-model.hAgo", { h: String(h) });
+  if (h < 48) return $t("components.overview-model.hAgo", { h });
   const d = Math.floor(h / 24);
-  if (d < 60) return $t("components.overview-model.dAgo", { d: String(d) });
-  return $t("components.overview-model.moAgo", { v0: String(Math.floor(d / 30)) });
+  if (d < 60) return $t("components.overview-model.dAgo", { d });
+  return $t("components.overview-model.moAgo", { v0: Math.floor(d / 30) });
 }
 
 /** The page's clock, read once per render on the server. */

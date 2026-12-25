@@ -16,7 +16,7 @@
 // all" that quietly meant every row on every page is how people delete the
 // wrong thousand things.
 
-import { $t } from "@/i18n";
+import { $t, digits } from "@/i18n";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@foldrun/ui/react/confirm";
@@ -175,12 +175,12 @@ export function BulkActionBar({ actions, noun = "items" }: { actions: BulkAction
       {confirmDialog}
       {busy ? (
         <span className="tabular-nums text-fg-tertiary">
-          {$t("components.bulk-select.of", { label: busy.label, done: String(busy.done), of: String(busy.of) })}
+          {$t("components.bulk-select.of", { label: busy.label, done: busy.done, of: busy.of })}
         </span>
       ) : chosen.length > 0 ? (
         <>
           <span className="font-medium tabular-nums text-fg">
-            {$t("components.bulk-select.selected", { length: String(chosen.length), noun: noun })}
+            {$t("components.bulk-select.selected", { length: chosen.length, noun: noun })}
           </span>
           <span className="mx-1 h-4 w-px bg-muted-strong" />
           {actions
@@ -194,7 +194,7 @@ export function BulkActionBar({ actions, noun = "items" }: { actions: BulkAction
               >
                 {a.label}
                 {a.applies && (
-                  <span className="tabular-nums text-fg-subtle">{chosen.filter(a.applies).length}</span>
+                  <span className="tabular-nums text-fg-subtle">{digits(chosen.filter(a.applies).length)}</span>
                 )}
               </button>
             ))}
@@ -205,12 +205,12 @@ export function BulkActionBar({ actions, noun = "items" }: { actions: BulkAction
       ) : null}
       {failed.length > 0 && !busy && (
         <div className="basis-full text-red-700">
-          {$t("components.bulk-select.refused", { length: String(failed.length) })}
+          {$t("components.bulk-select.refused", { length: failed.length })}
           <ul className="mt-0.5 list-inside list-disc font-mono text-[11px]">
             {failed.slice(0, 5).map((f) => (
               <li key={f}>{f}</li>
             ))}
-            {failed.length > 5 && <li>{$t("components.bulk-select.andMore", { length: String(failed.length - 5) })}</li>}
+            {failed.length > 5 && <li>{$t("components.bulk-select.andMore", { length: failed.length - 5 })}</li>}
           </ul>
           <button type="button" onClick={() => setFailed([])} className="mt-1 font-medium underline-offset-2 hover:underline">
             {$t("components.bulk-select.dismiss")}

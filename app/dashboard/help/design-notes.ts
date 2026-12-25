@@ -14,7 +14,9 @@ export function designNotes(): string[] {
   try {
     return fs
       .readdirSync(/*turbopackIgnore: true*/ docsDir())
-      .filter((f) => f.endsWith(".md"))
+      // Decision records, the licence and the repository's own readme are
+      // written for the people who build it, not for a customer's Help page.
+      .filter((f) => f.endsWith(".md") && !/-adr\.md$|^(README|LICENSING)\.md$/.test(f))
       .map((f) => f.replace(/\.md$/, ""))
       .sort();
   } catch {

@@ -48,8 +48,9 @@ export function FlowText({
   diagnostics: { line: number; message: string; level: "error" | "warn" }[];
   goToLine: { line: number; nonce: number } | null;
   onCursorLine: (line: number) => void;
-  /** The file either side of the save — the builder's undo. */
-  onSaved: (before: string, after: string) => void;
+  /** The file either side of the save, as the server stored it, with its
+   *  sha256 and the text that was sent for it. */
+  onSaved: (saved: { before: string; after: string; sha: string; sent: string }) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,10 +102,10 @@ export function FlowText({
         headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ path: `flows/${file}`, content: draft, check: true, ifMatch: baseSha, message: `flows/${file} edited as text` }),
       });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; sha256?: string; content?: string };
       if (res.status === 409) throw new Error($t("workspace.flows-text.changedOutside"));
       if (!res.ok) throw new Error(body.error ?? String(res.status));
-      onSaved(base, draft);
+      onSaved({ before: base, after: body.content ?? draft, sha: body.sha256 ?? baseSha, sent: draft });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

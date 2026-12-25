@@ -15,8 +15,10 @@ delete process.env.FOLDRUN_DEV_NO_AUTH;
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const inboxRoute = await import("../app/v1/me/inbox/route.ts");
+const { pendingForPeople } = await import("../server/pending.ts");
+const approveRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts");
 const { inboxFor, markInbox, personOf } = await import("../server/inbox.ts");
-const { writeRun } = await import("../../foldrun-core/src/store.ts");
+const { readRun, writeRun } = await import("../../foldrun-core/src/store.ts");
 const { updateNotice } = await import("../../foldrun-platform/src/notices.ts");
 
 const ANA = "ana@acme.test";
@@ -132,4 +134,40 @@ test("a viewer named in approvers: does not get the gate as theirs — they cann
   const v = await inboxFor("acme", ANA, null, { role: "viewer" });
   assert.equal(v.items.find((i) => i.id === "gate:desk/run-listed/0"), undefined);
   assert.equal(v.items.find((i) => i.id === "gate:desk/run-hers/0")?.bucket, "started", "their own run's gate stays, as news");
+});
+
+// ---- an ask: step is a question; its starter may answer it (25 Dec 2026)
+const waitingRun = (id: string, extra: object, flow = "other") =>
+  writeRun("acme", "desk", {
+    id, flow, status: "awaiting-approval", startedAt: ago(4), finishedAt: null, startedBy: ANA,
+    steps: [{ agent: "writer", instruction: "write it", group: 1, optional: false, status: "awaiting-approval", events: [], result: null, costUsd: 0, ...extra }],
+  } as never);
+
+test("your run's ask: is a question for you; its approval is news, and someone else's", async () => {
+  waitingRun("run-asks", { ask: "Which city?" });
+  waitingRun("run-gated", { approve: true });
+  waitingRun("run-both", { ask: "Which city?", approve: true });
+  const at = (id: string, v: Awaited<ReturnType<typeof inboxFor>>) => v.items.find((i) => i.id === `gate:desk/${id}/0`);
+  const mine = await inboxFor("acme", ANA, null, { role: "editor" });
+  assert.deepEqual([at("run-asks", mine)?.kind, at("run-asks", mine)?.why, at("run-asks", mine)?.title], ["question", "your run asked", "other — writer asks a question"]);
+  assert.deepEqual([at("run-gated", mine)?.kind, at("run-gated", mine)?.why], ["approval", "your run — someone else decides its gate"]);
+  assert.equal(at("run-both", mine)?.kind, "approval", "with an approval too, it stays one");
+  const gate = async (id: string, email: string) => (await pendingForPeople("acme", null, { email, role: "editor" })).approvals.find((g) => g.runId === id);
+  assert.deepEqual([(await gate("run-asks", ANA))?.asked, (await gate("run-asks", ANA))?.needsSecondPerson], [true, undefined]);
+  assert.deepEqual([(await gate("run-gated", ANA))?.asked, (await gate("run-gated", ANA))?.needsSecondPerson], [false, true]);
+  assert.deepEqual([(await gate("run-both", ANA))?.asked, (await gate("run-both", ANA))?.needsSecondPerson], [false, true]);
+  assert.equal((await gate("run-gated", BO))?.needsSecondPerson, undefined, "someone else may decide it");
+});
+
+test("the approve route: a starter's own key answers the question and is refused at the gate", async () => {
+  const { key } = await createApiKey("acme", "ana again", ANA, undefined, "editor");
+  const decide = (id: string, body: object) =>
+    approveRoute.POST(new NextRequest(`http://x/v1/projects/desk/runs/${id}/approve`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: "desk", runId: id }) });
+  assert.equal((await decide("run-asks", { decision: "approve", at: 0, note: "Perth" })).status, 200);
+  assert.equal(readRun("acme", "desk", "run-asks")!.steps[0].approvalNote, "Perth");
+  for (const id of ["run-gated", "run-both"]) {
+    const no = await decide(id, { decision: "approve", at: 0, note: "Perth" });
+    assert.equal(no.status, 403);
+    assert.match(JSON.stringify(await no.json()), /you started this run/);
+  }
 });

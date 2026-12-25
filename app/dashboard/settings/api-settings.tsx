@@ -2,7 +2,7 @@
 
 import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
-import { $rich, $t, brandDocsUrl, currentBrand } from "@/i18n";
+import { $rich, $t, brandDocsUrl, currentBrand, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -67,7 +67,7 @@ function ApiUsage({ usage, hidden }: { usage: ApiFacts["usage"]; hidden?: boolea
                 <ul className="mt-0.5 ps-3 text-fg-muted">
                   {d.callers.map((c) => (
                     <li key={c.credential}>
-                      {c.credential || $t("settings.api-settings.anUnknownCaller")}{$t("settings.api-settings.last", { requests: String(c.requests), day: day(c.lastSeen) })}
+                      {c.credential || $t("settings.api-settings.anUnknownCaller")}{$t("settings.api-settings.last", { requests: c.requests, day: day(c.lastSeen) })}
                     </li>
                   ))}
                 </ul>
@@ -77,13 +77,13 @@ function ApiUsage({ usage, hidden }: { usage: ApiFacts["usage"]; hidden?: boolea
         </Callout>
       )}
       {total === 0 ? (
-        <p className="text-sm text-fg-muted">{$t("settings.api-settings.noApiRequestsInTheLast", { days: String(usage.days) })}</p>
+        <p className="text-sm text-fg-muted">{$t("settings.api-settings.noApiRequestsInTheLast", { days: usage.days })}</p>
       ) : (
         <table className="mt-2 text-sm text-fg-secondary">
           <thead>
             <tr className="text-start text-fg-muted">
               <th className="pe-6 font-normal">{$t("settings.api-settings.version")}</th>
-              <th className="pe-6 font-normal">{$t("settings.api-settings.requestsDays", { days: String(usage.days) })}</th>
+              <th className="pe-6 font-normal">{$t("settings.api-settings.requestsDays", { days: usage.days })}</th>
               <th className="font-normal">{$t("settings.api-settings.last2")}</th>
             </tr>
           </thead>
@@ -91,7 +91,7 @@ function ApiUsage({ usage, hidden }: { usage: ApiFacts["usage"]; hidden?: boolea
             {usage.versions.map((v) => (
               <tr key={v.version}>
                 <td className="py-0.5 pe-6 font-mono">{v.version}</td>
-                <td className="py-0.5 pe-6 font-mono">{v.requests}</td>
+                <td className="py-0.5 pe-6 font-mono">{digits(v.requests)}</td>
                 <td className="py-0.5 font-mono">{day(v.lastSeen)}</td>
               </tr>
             ))}
@@ -140,7 +140,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
             {currentBrand() === "cloudagent"
               ? $rich("settings.api-settings.apiKeyRequestsWithoutAVersion", { effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })
               : $rich("settings.api-settings.apiKeyRequestsWithoutAFoldrun", { code: (chunks) => <code className="font-mono">{chunks}</code>, effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
-            {version.pinned ? $t("settings.api-settings.pinnedMark") : $t("settings.api-settings.currentMark")}{withLearnMore($t("settings.api-settings.theDashboardAlwaysUsesTheCurrent", { supportMonths: String(version.supportMonths) }), "api-usage#deprecation-policy")}
+            {version.pinned ? $t("settings.api-settings.pinnedMark") : $t("settings.api-settings.currentMark")}{withLearnMore($t("settings.api-settings.theDashboardAlwaysUsesTheCurrent", { supportMonths: version.supportMonths }), "api-usage#deprecation-policy")}
           </>
         }
         hint={error ? <span role="alert" className="text-danger">{error}</span> : !manages ? $t("settings.api-settings.anAdminCanChangeThePin") : undefined}
@@ -189,13 +189,13 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
           <tbody className="divide-y divide-line text-fg">
             <tr>
               <td className="px-5 py-2.5 sm:px-6">{$t("settings.api-settings.eachKeyOrPerson")}</td>
-              <td className="px-3 py-2.5 font-mono tabular-nums">{limits.perCredential.read}</td>
-              <td className="px-5 py-2.5 font-mono tabular-nums sm:px-6">{limits.perCredential.write}</td>
+              <td className="px-3 py-2.5 font-mono tabular-nums">{digits(limits.perCredential.read)}</td>
+              <td className="px-5 py-2.5 font-mono tabular-nums sm:px-6">{digits(limits.perCredential.write)}</td>
             </tr>
             <tr>
               <td className="px-5 py-2.5 sm:px-6">{$t("settings.api-settings.theWholeAccount")}</td>
-              <td className="px-3 py-2.5 font-mono tabular-nums">{limits.perAccount.read}</td>
-              <td className="px-5 py-2.5 font-mono tabular-nums sm:px-6">{limits.perAccount.write}</td>
+              <td className="px-3 py-2.5 font-mono tabular-nums">{digits(limits.perAccount.read)}</td>
+              <td className="px-5 py-2.5 font-mono tabular-nums sm:px-6">{digits(limits.perAccount.write)}</td>
             </tr>
           </tbody>
         </table>

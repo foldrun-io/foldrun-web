@@ -12,7 +12,7 @@
 // attention, a Recent runs list that repeated the heartbeat, and an Up next
 // card that repeated the empty Running panel's "Next:" line.
 
-import { $t, localized } from "@/i18n";
+import { $t, digits, localized } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { CheckCircle2, Clock3, Coins } from "lucide-react";
 import { OUTCOME, type Outcome } from "@/components/outcome-model";
@@ -24,9 +24,9 @@ import { creditsRate } from "@/lib/run-budget";
 import { IssueActions } from "@/components/issue-actions";
 import { issueDoctor } from "@/lib/issues";
 import { WithEmails } from "@/components/email";
-import { fmtIn } from "@/components/workspace-overview-model";
+import { fmtIn, notSet, onHold } from "@/components/workspace-overview-model";
 import { LocalTime } from "@/components/local-time";
-import { Chip, EmptyState, Panel, PanelLink, Stat, StatGrid, UsageRows, type RingStatus, type Tone, type UsageRow } from "@foldrun/ui/react/page";
+import { Chip, Count, EmptyState, Panel, PanelLink, Stat, StatGrid, UsageRows, type RingStatus, type Tone, type UsageRow } from "@foldrun/ui/react/page";
 import { StatusDot } from "@/components/status";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
@@ -49,6 +49,17 @@ export function outcomeRing(o: Outcome | null | undefined): RingStatus {
   if (o === "failed" || o === "bad" || o === "blocked") return "error";
   if (o === "stopped") return "idle";
   return "live";
+}
+
+/** A panel's title with its count, drawn as the kit's Panel draws `count`,
+ *  which takes a bare number and so Latin digits. */
+export function counted(title: string, n: number) {
+  return (
+    <>
+      {title}
+      <Count>{digits(n)}</Count>
+    </>
+  );
 }
 
 export interface StatusFacts {
@@ -77,7 +88,7 @@ export function StatusStrip({ facts, now }: { facts: StatusFacts; now: number })
         label={$t("components.mission-control.needsAttention")}
         value={f.attention === 0 ? $t("components.mission-control.allClear") : f.attention}
         tone={f.attention ? "danger" : undefined}
-        sub={f.platform > 0 ? $t("components.mission-control.thePlatformS", { platform: String(f.platform) }) : undefined}
+        sub={f.platform > 0 ? $t("components.mission-control.thePlatformS", { platform: f.platform }) : undefined}
       />
       <Stat href={f.links.running} icon={<span className={`size-2 rounded-full ${f.running ? "animate-pulse bg-sky-500" : "bg-gray-300"}`} />} label={$t("components.mission-control.runningNow")} value={f.running} />
       <Stat
@@ -93,26 +104,29 @@ export function StatusStrip({ facts, now }: { facts: StatusFacts; now: number })
 }
 
 /** Money as cloudhost's usage card: spend today and this week, a budget's
- *  standing, the balance. Charged, in credits (FOL-54): the ledger's figure,
- *  list price for runs not settled yet — what the account pays. */
+ *  standing, the balance. In credits. `spent` is the wallet's own figure, the
+ *  one the billing page shows: everything it paid. Without it (one project, a
+ *  person limited to some, no wallet) the rows are `runs` and say so: what
+ *  runs were charged, list price until settled (FOL-54). Both were called
+ *  "Spent in 7 days", and 1 stood beside 90 (25 Dec 2026). */
 export function SpendPanel({
-  dayUsd,
-  weekUsd,
+  spent,
+  runs,
   balanceUsd,
   budget,
   href,
   balanceHref,
 }: {
-  dayUsd: number;
-  weekUsd: number;
+  spent?: { todayUsd: number; weekUsd: number } | null;
+  runs: { dayUsd: number; weekUsd: number };
   balanceUsd?: number | null;
   budget?: { spentUsd: number; limitUsd: number; label: string } | null;
   href: string;
   balanceHref?: string;
 }) {
   const rows: UsageRow[] = [
-    { key: "day", label: $t("components.mission-control.spentToday"), used: 0, limit: null, shown: moneyShortAt(dayUsd, creditsRate()), href },
-    { key: "week", label: $t("components.mission-control.spentIn7Days"), used: 0, limit: null, shown: moneyShortAt(weekUsd, creditsRate()), href },
+    { key: "day", label: spent ? $t("components.mission-control.spentToday") : $t("components.mission-control.runsLastDay"), used: 0, limit: null, shown: moneyShortAt(spent?.todayUsd ?? runs.dayUsd, creditsRate()), href },
+    { key: "week", label: spent ? $t("components.mission-control.spentIn7Days") : $t("components.mission-control.runsLastWeek"), used: 0, limit: null, shown: moneyShortAt(spent?.weekUsd ?? runs.weekUsd, creditsRate()), href },
     ...(budget ? [{ key: "budget", label: $t("components.mission-control.budget", { label: String(budget.label) }), used: budget.spentUsd, limit: budget.limitUsd, shown: `${moneyShortAt(budget.spentUsd, creditsRate())} / ${moneyShortAt(budget.limitUsd, creditsRate())}`, href }] : []),
     ...(balanceUsd !== undefined && balanceUsd !== null ? [{ key: "balance", label: $t("components.mission-control.balance"), used: balanceUsd <= 0 ? 1 : 0, limit: 1, shown: moneyShortAt(balanceUsd, creditsRate()), href: balanceHref ?? href }] : []),
   ];
@@ -128,7 +142,7 @@ export function SpendPanel({
 export function AttentionPanel({ items, alerts = [], tenant, showWorkspace = true, issuesHref, accountWide = true, limit = 6 }: { items: AttentionItem[]; alerts?: Alert[]; tenant: string; showWorkspace?: boolean; issuesHref?: string; accountWide?: boolean; limit?: number }) {
   const total = items.length + alerts.length;
   return (
-    <Panel title={$t("components.mission-control.needsAttention")} count={total || undefined} actions={issuesHref ? <PanelLink href={issuesHref}>{$t("components.mission-control.allIssues")}</PanelLink> : undefined} flush>
+    <Panel title={total ? counted($t("components.mission-control.needsAttention"), total) : $t("components.mission-control.needsAttention")} actions={issuesHref ? <PanelLink href={issuesHref}>{$t("components.mission-control.allIssues")}</PanelLink> : undefined} flush>
       {total === 0 ? (
         <EmptyState bare icon={<CheckCircle2 className="text-success" />} title={$t("components.mission-control.allClear")} description={$t("components.mission-control.nothingFailedStuckOrWaitingFor")} />
       ) : (
@@ -150,8 +164,8 @@ export function AttentionPanel({ items, alerts = [], tenant, showWorkspace = tru
                       {k.label}
                     </Chip>
                     {a.kind !== "platform" && showWorkspace && <Chip>{a.workspace}</Chip>}
-                    {a.kind === "platform" && a.desks && a.desks.length > 1 && <Chip>{$t("components.mission-control.term", { length: String(a.desks.length) })}</Chip>}
-                    {a.count > 1 && <Chip>×{a.count}</Chip>}
+                    {a.kind === "platform" && a.desks && a.desks.length > 1 && <Chip>{$t("components.mission-control.term", { length: a.desks.length })}</Chip>}
+                    {a.count > 1 && <Chip>×{digits(a.count)}</Chip>}
                     {a.issue?.regressed && <Chip tone="bad">{$t("components.mission-control.regressed")}</Chip>}
                     {a.issue?.status === "acknowledged" && <Chip>{$t("components.mission-control.acknowledged")}</Chip>}
                     <span className="text-xs text-fg-muted">{$t("components.mission-control.ago", { fmtSpan: fmtSpan(a.ageMs) })}</span>
@@ -181,7 +195,7 @@ export function AttentionPanel({ items, alerts = [], tenant, showWorkspace = tru
           {items.length > limit && issuesHref && (
             <li>
               <Link href={issuesHref} className="block px-5 py-2.5 text-center text-sm text-fg-muted hover:bg-sunken hover:text-fg">
-                {$t("components.mission-control.more", { length: String(items.length - limit) })}
+                {$t("components.mission-control.more", { length: items.length - limit })}
               </Link>
             </li>
           )}
@@ -195,6 +209,8 @@ export interface NextFire {
   workspace: string;
   flow: string;
   at: string;
+  /** Held back until these secrets are set (server/flow-holds.ts): no time is promised. */
+  waitsFor?: string[];
 }
 
 /** Running now (only when something runs) and the next fires. */
@@ -203,7 +219,7 @@ export function NowNext({ board, upcoming, now, tenant, showWorkspace = true, ru
   return (
     <>
       {board.length > 0 && (
-        <Panel title={$t("components.mission-control.runningNow")} count={board.length} actions={<PanelLink href={runsHref}>{$t("components.mission-control.allRuns")}</PanelLink>} flush>
+        <Panel title={counted($t("components.mission-control.runningNow"), board.length)} actions={<PanelLink href={runsHref}>{$t("components.mission-control.allRuns")}</PanelLink>} flush>
           <ul className="divide-y divide-line">
             {board.slice(0, 6).map((r) => {
               const pct = r.steps ? Math.round((100 * r.done) / r.steps) : 0;
@@ -220,7 +236,7 @@ export function NowNext({ board, upcoming, now, tenant, showWorkspace = true, ru
                       <div className={`h-full rounded-full ${r.outcome === "waiting" ? "bg-violet-500" : "bg-sky-500"}`} style={{ width: `${Math.max(pct, 4)}%` }} />
                     </div>
                     <p className="mt-1.5 truncate text-xs text-fg-muted">
-                      {r.outcome === "waiting" ? (r.question ? $t("components.mission-control.askingYouAQuestion") : $t("components.mission-control.waitingForApproval")) : r.outcome === "queued" ? $t("components.mission-control.queued") : r.active ? $t("components.mission-control.stepOf", { index: String(r.active.index), steps: String(r.steps), agent: String(r.active.agent) }) : $t("components.mission-control.ofSteps", { done: String(r.done), steps: String(r.steps) })}
+                      {r.outcome === "waiting" ? (r.question ? $t("components.mission-control.askingYouAQuestion") : $t("components.mission-control.waitingForApproval")) : r.outcome === "queued" ? $t("components.mission-control.queued") : r.active ? $t("components.mission-control.stepOf", { index: r.active.index, steps: r.steps, agent: String(r.active.agent) }) : $t("components.mission-control.ofSteps", { done: r.done, steps: r.steps })}
                       {r.stuck && $t("components.mission-control.stuck2")}
                     </p>
                   </Link>
@@ -242,12 +258,17 @@ export function NowNext({ board, upcoming, now, tenant, showWorkspace = true, ru
                   <span className="min-w-0 flex-1 truncate text-sm">
                     <span className="font-medium text-fg group-hover:underline">{u.flow}</span>
                     {showWorkspace && <span className="ms-1.5 text-fg-muted">{u.workspace}</span>}
+                    {u.waitsFor && <span className="block truncate text-xs text-warning">{notSet(u.waitsFor)}</span>}
                   </span>
-                  <Tooltip label={u.at}>
-                    <span className="shrink-0 text-xs tabular-nums text-fg-muted">
-                      {fmtIn(Math.max(0, Date.parse(u.at) - now))}
-                    </span>
-                  </Tooltip>
+                  {u.waitsFor ? (
+                    <span className="shrink-0 text-xs text-warning">{onHold()}</span>
+                  ) : (
+                    <Tooltip label={u.at}>
+                      <span className="shrink-0 text-xs tabular-nums text-fg-muted">
+                        {fmtIn(Math.max(0, Date.parse(u.at) - now))}
+                      </span>
+                    </Tooltip>
+                  )}
                 </Link>
               </li>
             ))}

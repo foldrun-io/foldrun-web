@@ -516,6 +516,8 @@ export function errorStatus(err: unknown): { status: number; message: string; in
     const system = typeof code === "string" && typeof (err as NodeJS.ErrnoException).syscall === "string";
     if (system) {
       if (code === "ENOENT" || code === "ENOTDIR") return { status: 404, message: "not found", internal: true };
+      // Only a caller's input puts a name there that no folder can hold.
+      if (code === "ENAMETOOLONG") return { status: 400, message: "a name in the request is too long", internal: false };
       return { status: 500, message: "something went wrong on our side", internal: true };
     }
     // A body that does not parse (req.json()) is the caller's mistake: a 400

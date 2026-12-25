@@ -1,10 +1,11 @@
 import { withLearnMore } from "@/components/learn-more";
-import { $t, localized, localizedList } from "@/i18n";
+import { $t, localized, localizedList, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { listFlows, type FlowInfo } from "@/lib/store";
 import { summariseTriggers, readTriggerEvents, type TriggerOutcome } from "@/lib/trigger-log";
 import { parseCron, nextFire } from "@/platform/scheduler";
-import { fmtIn } from "@/components/workspace-overview-model";
+import { flowHolds } from "@/server/flow-holds";
+import { fmtIn, onHold } from "@/components/workspace-overview-model";
 import { nowMs } from "@/components/overview-model";
 import { LocalTime } from "@/components/local-time";
 import { Page, PageHeader, Panel, PanelList, EmptyState, StatGrid, Stat, Tag, Chip, ResourceCard, type Tone } from "@foldrun/ui/react/page";
@@ -113,6 +114,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
     })),
     ...summary.filter((s) => !known.has(s.flow)).map((s) => ({ name: s.flow, trigger: s.trigger, line: $t("workspace.triggers-page.notInTheWorkspaceAnyMore"), info: null })),
   ];
+  const holds = await flowHolds(tenant, workspace, flows);
   const nextOf = (f: FlowInfo | null) => {
     if (!f || f.trigger !== "schedule" || !f.schedule) return null;
     const cron = parseCron(f.schedule);
@@ -125,7 +127,8 @@ export async function Triggers({ workspace, tenant, since, activity }: {
     const s = byFlow.get(t.name);
     const heldBack = s ? s.fired - s.started : 0;
     const top = s?.dropped[0];
-    const next = nextOf(t.info);
+    const held = holds.get(t.name)?.held ?? false;
+    const next = held ? null : nextOf(t.info);
     const href = t.info ? flowHref(t.name) : `/dashboard/${workspace}/runs?flow=${encodeURIComponent(t.name)}${tenantParam}`;
     const reasons = s?.dropped.map((d) => `${REASON[d.outcome]?.label ?? d.outcome} ×${d.count}${REASON[d.outcome]?.key ? ` (${REASON[d.outcome].key})` : ""}`).join("\n");
     return {
@@ -139,7 +142,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
         kind: <Tag>{kind}</Tag>,
         ran: s ? (
           <span className="tabular-nums">
-            {$t("workspace.triggers-page.of", { started: String(s.started), fired: String(s.fired) })}
+            {$t("workspace.triggers-page.of", { started: s.started, fired: s.fired })}
           </span>
         ) : (
           <span className="text-fg-subtle">{$t("workspace.triggers-page.nothingFired")}</span>
@@ -149,13 +152,13 @@ export async function Triggers({ workspace, tenant, since, activity }: {
             <span className="inline-flex items-center gap-1.5">
               <Outcome outcome={top.outcome} />
               <span className="text-fg-muted">
-                ×{top.count}
+                ×{digits(top.count)}
                 {s!.dropped.length > 1 ? ` +${s!.dropped.length - 1}` : ""}
               </span>
             </span>
           </Tooltip>
         ) : undefined,
-        last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : undefined,
+        last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : held ? <span className="text-warning">{onHold()}</span> : undefined,
       },
       action: t.info ? (
         <Link href={`${flowHref(t.name)}#trigger`} className={buttonVariants({ variant: "secondary" })}>
@@ -169,11 +172,11 @@ export async function Triggers({ workspace, tenant, since, activity }: {
           name={t.name}
           sub={t.line}
           status={!s ? "idle" : heldBack > 0 && s.started === 0 ? "error" : "live"}
-          statusLabel={s ? $t("workspace.triggers-page.ofBecameRuns", { started: String(s.started), fired: String(s.fired) }) : $t("workspace.triggers-page.nothingFired")}
+          statusLabel={s ? $t("workspace.triggers-page.ofBecameRuns", { started: s.started, fired: s.fired }) : $t("workspace.triggers-page.nothingFired")}
           lines={[
-            <><Zap /><span className="truncate">{s ? $t("workspace.triggers-page.firedRan", { fired: String(s.fired), started: String(s.started) }) : $t("workspace.triggers-page.nothingFiredInThisWindow")}</span></>,
-            ...(top ? [<><Hand /><span className="truncate">{$t("workspace.triggers-page.heldBack", { label: REASON[top.outcome]?.label ?? top.outcome, count: String(top.count) })}</span></>] : []),
-            ...(next ? [<><Clock3 /><span className="truncate">{$t("workspace.triggers-page.next2", { next: next })}</span></>] : []),
+            <><Zap /><span className="truncate">{s ? $t("workspace.triggers-page.firedRan", { fired: s.fired, started: s.started }) : $t("workspace.triggers-page.nothingFiredInThisWindow")}</span></>,
+            ...(top ? [<><Hand /><span className="truncate">{$t("workspace.triggers-page.heldBack", { label: REASON[top.outcome]?.label ?? top.outcome, count: top.count })}</span></>] : []),
+            ...(next ? [<><Clock3 /><span className="truncate">{$t("workspace.triggers-page.next2", { next: next })}</span></>] : held ? [<><Clock3 /><span className="truncate text-warning">{onHold()}</span></>] : []),
           ]}
         />
       ),
@@ -268,7 +271,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
                   <li key={`${d.flow}:${d.outcome}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">
                     <span className="min-w-0 truncate text-sm font-medium text-fg">{d.flow}</span>
                     <Outcome outcome={d.outcome} />
-                    <span className="text-sm tabular-nums text-fg-muted">×{d.count}</span>
+                    <span className="text-sm tabular-nums text-fg-muted">×{digits(d.count)}</span>
                     {REASON[d.outcome]?.key && <Tag mono>{REASON[d.outcome].key}</Tag>}
                     {d.detail && (
                       <Tooltip label={d.detail}>

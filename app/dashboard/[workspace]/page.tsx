@@ -4,7 +4,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // is running and what fires next, then the flows with their last runs as a
 // strip, and the agents. Files live on Edit; runs on Runs.
 
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, digits } from "@/i18n";
 import { viewerScope, verifySession, SESSION_COOKIE } from "@/server/users";
 import { cookies } from "next/headers";
 import { onboardingPrefs, workspaceChecklistFor } from "@/server/onboarding";
@@ -18,10 +18,10 @@ import { avatarUrl } from "@/platform/avatars";
 import { Avatar } from "@/components/avatar";
 import { platform } from "@/lib/platform";
 import { workspaceBudgetStanding } from "@/platform/limits";
-import { AttentionPanel, Cells, NowNext, SpendPanel, outcomeRing } from "@/components/mission-control";
+import { AttentionPanel, Cells, NowNext, SpendPanel, counted, outcomeRing } from "@/components/mission-control";
 import { needsList, flowStrips, nowBoard, spendWithin, fmtSpan, DAY_MS } from "@/components/mission-model";
 import { projectIssues } from "@/server/issues";
-import { flowRows, agentRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
+import { flowRows, agentRows, fmtIn, notSet, onHold, type NextFire } from "@/components/workspace-overview-model";
 import { parseCron, nextFire, upcomingRuns } from "@/platform/scheduler";
 import { fmtAgo, nowMs } from "@/components/overview-model";
 import { moneyShortAt } from "@/components/money";
@@ -39,8 +39,10 @@ import { SplitOverview } from "@foldrun/ui/react/overview";
 import { Status, StatusDot } from "@/components/status";
 import type { Row } from "@foldrun/ui/react/list";
 import { OUTCOME } from "@/components/outcome-model";
+import { projectDescription } from "@/components/project-description";
+import { flowHolds, markHeld } from "@/server/flow-holds";
 import { humanSchedule } from "@/components/schedule-human";
-import { BarChart3, Bot, CircleDashed, Clock3, FolderTree, GitCommitHorizontal, Settings, Workflow } from "lucide-react";
+import { AlertTriangle, BarChart3, Bot, CircleDashed, Clock3, FolderTree, GitCommitHorizontal, Settings, Workflow } from "lucide-react";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -80,8 +82,8 @@ export default async function ProjectPage({
   const accountWide = (await viewerScope()) === null;
   // This desk's issues, from its own runs (the page already checked access).
   const needs = needsList(lite, await projectIssues(tenant, workspace, now, lite), now);
-  const upcoming = upcomingRuns(tenant, 500).filter((u) => u.workspace === workspace);
-  const rows = flowRows(flows, runs, now, nextFireAt, (r) => runCharge(r, chargesFor(r)));
+  const upcoming = await markHeld(tenant, upcomingRuns(tenant, 500).filter((u) => u.workspace === workspace));
+  const rows = flowRows(flows, runs, now, nextFireAt, (r) => runCharge(r, chargesFor(r)), await flowHolds(tenant, workspace, flows));
   const strips = flowStrips(rows.map((f) => f.name), lite, now);
   // What GET /runtimes answers: each runtime the agents declare and whether
   // the worker has built it. Empty — and the panel absent — when none do.
@@ -112,19 +114,26 @@ export default async function ProjectPage({
         <Clock3 />
         <span className="truncate">{$t("workspace.page.next", { fmtIn: fmtIn(Date.parse(f.nextFireAt) - now) })}</span>
       </>
+    ) : f.held ? (
+      <>
+        <Clock3 />
+        <span className="truncate text-warning">{onHold()}</span>
+      </>
     ) : null;
+    const lacks = notSet(f.missing);
+    const lacksLine = lacks ? <><AlertTriangle /><span className="truncate text-warning">{lacks}</span></> : null;
     return {
       key: f.name,
       search: [f.name, when, last?.headline, last?.failure?.reason].filter(Boolean).join(" "),
       href,
       icon: <Workflow />,
       name: f.name,
-      sub: $t("workspace.page.step", { when: String(when), steps: String(f.steps), v2: f.steps }),
+      sub: <>{$t("workspace.page.step", { when: String(when), steps: f.steps, v2: f.steps })}{lacks && <span className="text-warning"> · {lacks}</span>}</>,
       cells: {
         status: last ? <Status outcome={last.outcome} /> : <span className="text-fg-muted">{$t("workspace.page.neverRan")}</span>,
         runs: beat ? <Cells beat={beat} n={12} tenant={tenant} /> : undefined,
-        next: f.nextFireAt ? fmtIn(Date.parse(f.nextFireAt) - now) : undefined,
-        spend: `${f.runs7d} · ${moneyShortAt(f.spend7d, creditsRate())}`,
+        next: f.nextFireAt ? fmtIn(Date.parse(f.nextFireAt) - now) : f.held ? <span className="text-warning">{onHold()}</span> : undefined,
+        spend: `${digits(f.runs7d)} · ${moneyShortAt(f.spend7d, creditsRate())}`,
       },
       action: <RunButton endpoint={`/v1/projects/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.page.run")} />,
       card: (
@@ -134,8 +143,8 @@ export default async function ProjectPage({
           name={f.name}
           sub={when}
           status={f.live > 0 ? "busy" : outcomeRing(last?.outcome)}
-          statusLabel={f.live > 0 ? `${f.live} running` : last ? OUTCOME[last.outcome].hint : $t("workspace.page.neverRan2")}
-          lines={[lastLine, ...(nextLine ? [nextLine] : []), <><BarChart3 /><span className="truncate">{$t("workspace.page.runIn7Days", { runs7d: f.runs7d, creditsShort: moneyShortAt(f.spend7d, creditsRate()) })}</span></>]}
+          statusLabel={f.live > 0 ? $t("components.outcome-model.nRunning", { n: f.live }) : last ? OUTCOME[last.outcome].hint : $t("workspace.page.neverRan2")}
+          lines={[lastLine, ...(nextLine ? [nextLine] : []), ...(lacksLine ? [lacksLine] : []), <><BarChart3 /><span className="truncate">{$t("workspace.page.runIn7Days", { runs7d: f.runs7d, creditsShort: moneyShortAt(f.spend7d, creditsRate()) })}</span></>]}
         />
       ),
     };
@@ -152,11 +161,11 @@ export default async function ProjectPage({
       <PageHeader
         icon={<Avatar name={workspace} src={avatarUrl(tenant, "workspace", workspace)} size="lg" square />}
         title={workspace}
-        description={summary?.description || undefined}
+        description={projectDescription(summary?.description ?? "") || undefined}
         meta={
           <>
-            <Fact label={$t("workspace.page.agents")}>{agents.length}</Fact>
-            <Fact label={$t("workspace.page.flows")}>{flows.length}</Fact>
+            <Fact label={$t("workspace.page.agents")}>{digits(agents.length)}</Fact>
+            <Fact label={$t("workspace.page.flows")}>{digits(flows.length)}</Fact>
             {/* The commit the last deploy named (foldrun deploy --commit), when
                 it named one; either way, History is where the changes are. */}
             <Link href={`/dashboard/${workspace}/history${qs}`} className="inline-flex items-center gap-1.5 hover:text-fg">
@@ -223,8 +232,7 @@ export default async function ProjectPage({
             <AttentionPanel items={needs} tenant={tenant} showWorkspace={false} accountWide={accountWide} issuesHref={`/dashboard/${workspace}/issues${qs}`} />
             <NowNext board={board} upcoming={upcoming} now={now} tenant={tenant} showWorkspace={false} runsHref={`/dashboard/${workspace}/runs${qs}`} />
             <SpendPanel
-              dayUsd={spendWithin(lite, now, DAY_MS)}
-              weekUsd={spendWithin(lite, now, 7 * DAY_MS)}
+              runs={{ dayUsd: spendWithin(lite, now, DAY_MS), weekUsd: spendWithin(lite, now, 7 * DAY_MS) }}
               budget={budget !== null ? { spentUsd: spent, limitUsd: budget.usd, label: window } : null}
               href={platform.edition() === "hosted" ? `/dashboard/wallet${qs}` : `/dashboard/usage${qs}`}
             />
@@ -233,7 +241,7 @@ export default async function ProjectPage({
         after={
           <>
             <RuntimesPanel runtimes={runtimes} />
-            <Panel title={$t("workspace.page.agents")} count={agentList.length} actions={<PanelLink href={`/dashboard/${workspace}/agents${qs}`}>{$t("workspace.page.allAgents")}</PanelLink>} flush>
+            <Panel title={counted($t("workspace.page.agents"), agentList.length)} actions={<PanelLink href={`/dashboard/${workspace}/agents${qs}`}>{$t("workspace.page.allAgents")}</PanelLink>} flush>
               {agentList.length === 0 ? (
                 <p className="px-5 py-8 text-center text-sm text-fg-muted">{$t("workspace.page.noAgentsYet")}</p>
               ) : (
@@ -248,7 +256,7 @@ export default async function ProjectPage({
                           <span className="block truncate text-sm font-medium text-fg">{a.name}</span>
                           <span className="block truncate text-xs text-fg-muted">{a.description || a.model}</span>
                         </span>
-                        <span className="hidden shrink-0 text-xs text-fg-muted sm:block">{a.lastAt ? `ran ${fmtAgo(now - Date.parse(a.lastAt))}` : $t("workspace.page.neverRan2")}</span>
+                        <span className="hidden shrink-0 text-xs text-fg-muted sm:block">{a.lastAt ? $t("workspace.page.ranAgo", { fmtAgo: fmtAgo(now - Date.parse(a.lastAt)) }) : $t("workspace.page.neverRan2")}</span>
                       </Link>
                     </li>
                   ))}

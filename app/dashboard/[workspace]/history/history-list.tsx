@@ -47,7 +47,7 @@ const shortId = (r: Summary) => (r.commit ? r.commit.slice(0, 7) : r.id.slice(0,
 
 /** Why a deploy did not happen, in the words the platform has for it. */
 function refusal(d: { issues?: { where?: string; message: string }[]; blockedBy?: string[] }): string {
-  if (d.blockedBy?.length) return $t("workspace.history-history-list.notDeployedRunStillInFlight", { length: String(d.blockedBy.length), v1: d.blockedBy.length, v2: String(d.blockedBy.join(", ")) });
+  if (d.blockedBy?.length) return $t("workspace.history-history-list.notDeployedRunStillInFlight", { length: d.blockedBy.length, v1: d.blockedBy.length, v2: String(d.blockedBy.join(", ")) });
   if (d.issues?.length) return $t("workspace.history-history-list.notDeployed", { v0: String(d.issues.map((i) => (i.where ? `${i.where}: ` : "") + i.message).join("; ")) });
   return $t("workspace.history-history-list.notDeployed2");
 }
@@ -152,7 +152,7 @@ export function HistoryList({
                     <LocalTime iso={r.at} options={{ dateStyle: "medium", timeStyle: "short" }} />
                     {r.paths.length > 1 && (
                       <>
-                        {$rich("workspace.history-history-list.files", { span: (chunks) => <span aria-hidden>{chunks}</span>, length: String(r.paths.length) })}
+                        {$rich("workspace.history-history-list.files", { span: (chunks) => <span aria-hidden>{chunks}</span>, length: r.paths.length })}
                       </>
                     )}
                   </span>

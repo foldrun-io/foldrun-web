@@ -47,6 +47,11 @@ healthy && ok "the platform answers /v1/healthz" || bad "no health answer"
 env_get() { sed -n "s/^$1=//p" "$DIR/foldrun/.env" | head -1; }
 setup=$(env_get FOLDRUN_SETUP_TOKEN)
 [ -n "$setup" ] && ok "the installer wrote a setup token" || bad "no FOLDRUN_SETUP_TOKEN in .env"
+# What a new self-hoster has now, beside what production runs: when a later
+# line fails on an old server, this one says why (24 Dec 2026: `stable` had
+# stood nine days behind and the published CLI refused it).
+version_of() { curl -fsS --max-time 20 "$1/v1/version" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("version") or "unknown")' 2>/dev/null || echo unknown; }
+echo "installed $(version_of "$BASE") on $(uname -m); production runs $(version_of https://dash.foldrun.io)"
 
 # 2. A fake model on the host, and the install pointed at it.
 docker run -d --rm --name "$MODEL" -p 18080:8080 \
@@ -59,16 +64,12 @@ grep -q FOLDRUN_EGRESS_ALLOW_PRIVATE "$DIR/foldrun/docker-compose.yml" || \
 
 # 3. The first account, by the setup link's token; a key.
 jar="$DIR/cookies"
-# The published images may predate the Organization rename (18 Dec 2026), whose
-# sign-up field was `account`: one 400 for the new name tries the old one.
-signup() {
-  curl -sS -o /dev/null -w '%{http_code}' -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
-    -d "{\"email\":\"owner@install.example.test\",\"password\":\"$password\",\"$1\":\"install\",\"setup\":\"$setup\"}" \
-    "$BASE/v1/auth/signup"
-}
+# The names of today only: the published CLI (step 4) refuses a server older
+# than them, so trying the old ones hid nothing but the reason.
 password="install-$(openssl rand -hex 10)"
-code=$(signup organization)
-[ "$code" = 400 ] && code=$(signup account)
+code=$(curl -sS -o /dev/null -w '%{http_code}' -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
+  -d "{\"email\":\"owner@install.example.test\",\"password\":\"$password\",\"organization\":\"install\",\"setup\":\"$setup\"}" \
+  "$BASE/v1/auth/signup")
 [ "${code:0:1}" = 2 ] && ok "the first account signs up with the setup token" || bad "signup ($code)"
 token=$(curl -fsS -b "$jar" -H "content-type: application/json" -H "origin: $BASE" -d '{"label":"installer","role":"admin"}' "$BASE/v1/keys" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])') && ok "an API key" || bad "key"
@@ -78,13 +79,8 @@ docker run --rm --network host -e FOLDRUN_URL="$BASE" -e FOLDRUN_TOKEN="$token" 
   -v "$QUALITY_DIR/fixtures:/fixtures:ro" -w /fixtures "${QUALITY_NODE_IMAGE:-node:22-slim}" \
   npx -y "foldrun@${QUALITY_CLI:-latest}" deploy /fixtures/hello --to installed --yes >/dev/null \
   && ok "foldrun deploy to the fresh install" || bad "deploy"
-# Images before 18 Dec 2026 serve the project routes as /v1/workspaces/…: a 404 for the new path tries the old one.
-run_flow() {
-  curl -sS -H "authorization: Bearer $token" -H "content-type: application/json" -H "idempotency-key: install-$1-$(date +%s)" \
-    -X POST -d '{}' "$BASE/v1/$1/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}'
-}
-out=$(run_flow projects)
-[ "${out##*$'\n'}" = 404 ] && out=$(run_flow workspaces)
+out=$(curl -sS -H "authorization: Bearer $token" -H "content-type: application/json" -H "idempotency-key: install-$(date +%s)" \
+  -X POST -d '{}' "$BASE/v1/projects/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}')
 [ "${out##*$'\n'}" = 200 ] && printf '%s' "$out" | grep -q QUALITY-OK && ok "a run end to end on the fresh install" || bad "the run: ${out:0:400}"
 
 [ "$fails" = 0 ] && echo "installer: all ok" || { echo "installer: $fails failed"; tail -30 "$DIR/install.log"; exit 1; }

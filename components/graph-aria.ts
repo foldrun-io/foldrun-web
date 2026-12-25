@@ -15,7 +15,7 @@ export function graphAriaLabels(): Partial<AriaLabelConfig> {
     "node.a11yDescription.default": $t("components.graph-aria.nodeDefault"),
     "node.a11yDescription.keyboardDisabled": $t("components.graph-aria.nodeKeyboard"),
     "node.a11yDescription.ariaLiveMessage": ({ direction, x, y }: { direction: string; x: number; y: number }) =>
-      $t("components.graph-aria.nodeMoved", { direction: DIRECTION[direction] ?? direction, x: String(x), y: String(y) }),
+      $t("components.graph-aria.nodeMoved", { direction: DIRECTION[direction] ?? direction, x: x, y: y }),
     "edge.a11yDescription.default": $t("components.graph-aria.edgeDefault"),
     "controls.ariaLabel": $t("components.graph-aria.controls"),
     "controls.zoomIn.ariaLabel": $t("components.graph-aria.zoomIn"),

@@ -81,9 +81,15 @@ jobs:
 
   # The one-line install as a stranger runs it: foldrun.io's installer, the
   # published images, sign-up, deploy, a run. Its own job: it takes the same
-  # ports as the quality stack.
+  # ports as the quality stack. On both machines people have: the arm64 images
+  # are made on an amd64 one (foldrun-infra selfhost-images.yml, under QEMU),
+  # so this is where they first run on real arm64.
   installer:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     if: github.event_name != 'pull_request'
     steps:

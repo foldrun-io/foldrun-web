@@ -6,7 +6,7 @@
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { listRuns } from "@/lib/store";
-import { listWorkspaceHooks, HOOK_SAMPLE } from "@/server/hooks";
+import { listWorkspaceHooks, hookTestableHere, HOOK_SAMPLE } from "@/server/hooks";
 import { hookActivity, hookTally, hookBadge, HOOK_TONE } from "@/components/hooks-model";
 import { HookTest } from "@/components/hook-test";
 import { Panel, Chip, EmptyState } from "@foldrun/ui/react/page";
@@ -46,7 +46,7 @@ export function HooksPanel({ tenant, workspace }: { tenant: string; workspace: s
                 <TH>{$t("components.hooks-panel.on")}</TH>
                 <TH>{$t("components.hooks-panel.where")}</TH>
                 <TH>{$t("components.hooks-panel.turnedOnBy")}</TH>
-                <TH>{$t("components.hooks-panel.lastRuns", { HOOK_RUNS_READ: String(HOOK_RUNS_READ) })}</TH>
+                <TH>{$t("components.hooks-panel.lastRuns", { HOOK_RUNS_READ: HOOK_RUNS_READ })}</TH>
                 <TH className="text-end">{$t("components.hooks-panel.test")}</TH>
               </tr>
             </THead>
@@ -92,15 +92,15 @@ export function HooksPanel({ tenant, workspace }: { tenant: string; workspace: s
                         <span className="text-fg-subtle">{$t("components.hooks-panel.nothing")}</span>
                       ) : (
                         <span className="flex flex-wrap gap-1">
-                          {t.deny > 0 && <Chip tone="bad">{$t("components.hooks-panel.denied", { deny: String(t.deny) })}</Chip>}
-                          {t.rewrite > 0 && <Chip tone="warn">{$t("components.hooks-panel.rewrote", { rewrite: String(t.rewrite) })}</Chip>}
-                          {t.error > 0 && <Chip tone="bad">{$t("components.hooks-panel.failed", { error: String(t.error) })}</Chip>}
+                          {t.deny > 0 && <Chip tone="bad">{$t("components.hooks-panel.denied", { deny: t.deny })}</Chip>}
+                          {t.rewrite > 0 && <Chip tone="warn">{$t("components.hooks-panel.rewrote", { rewrite: t.rewrite })}</Chip>}
+                          {t.error > 0 && <Chip tone="bad">{$t("components.hooks-panel.failed", { error: t.error })}</Chip>}
                         </span>
                       )}
                     </TD>
                     <TD className="align-top text-end">
                       {!h.error && !h.shadowed && h.on ? (
-                        <HookTest workspace={workspace} tenant={tenant} hook={h.name} sample={JSON.stringify(HOOK_SAMPLE[h.on], null, 2)} />
+                        <HookTest workspace={workspace} tenant={tenant} hook={h.name} sample={JSON.stringify(HOOK_SAMPLE[h.on], null, 2)} testable={hookTestableHere(h.on)} />
                       ) : null}
                     </TD>
                   </TR>
@@ -112,7 +112,7 @@ export function HooksPanel({ tenant, workspace }: { tenant: string; workspace: s
       )}
 
       {(hooks.length > 0 || activity.length > 0) && (
-      <Panel title={$t("components.hooks-panel.lately")} description={$t("components.hooks-panel.whatHooksDeniedRewroteOrFailed", { HOOK_RUNS_READ: String(HOOK_RUNS_READ) })} flush>
+      <Panel title={$t("components.hooks-panel.lately")} description={$t("components.hooks-panel.whatHooksDeniedRewroteOrFailed", { HOOK_RUNS_READ: HOOK_RUNS_READ })} flush>
         {activity.length === 0 ? (
           <EmptyState
             bare
@@ -144,7 +144,7 @@ export function HooksPanel({ tenant, workspace }: { tenant: string; workspace: s
                     <TD className="text-fg-tertiary">{a.record.reason || "—"}</TD>
                     <TD>
                       <Link href={`/dashboard/${workspace}/runs/${a.runId}${qs}`} className="whitespace-nowrap text-fg-muted hover:text-fg hover:underline">
-                        {$t("components.hooks-panel.step", { flow: a.flow, step: String(a.step), agent: a.agent })}
+                        {$t("components.hooks-panel.step", { flow: a.flow, step: a.step, agent: a.agent })}
                       </Link>
                     </TD>
                   </TR>

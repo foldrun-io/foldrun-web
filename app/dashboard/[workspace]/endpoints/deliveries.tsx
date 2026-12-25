@@ -5,7 +5,7 @@
 
 import { withLearnMore } from "@/components/learn-more";
 import { WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, digits } from "@/i18n";
 import { readDeliveries } from "@/lib/webhook";
 import type { FlowInfo } from "@/lib/store";
 import { LocalTime } from "@/components/local-time";
@@ -32,7 +32,7 @@ export function DeliveriesSection({ workspace, tenant, flows }: { workspace: str
               shows. */}
           <Panel
             title={$t("workspace.triggers-page.atTheHookAndInboxUrls")}
-            description={refused.length ? $t("workspace.triggers-page.refusedBeforeAnyFlowRuleApplied", { length: String(refused.length) }) : $t("workspace.triggers-page.eachRequestToAFlowS")}
+            description={refused.length ? $t("workspace.triggers-page.refusedBeforeAnyFlowRuleApplied", { length: refused.length }) : $t("workspace.triggers-page.eachRequestToAFlowS")}
             flush
           >
             {deliveries.length === 0 ? (
@@ -59,7 +59,7 @@ export function DeliveriesSection({ workspace, tenant, flows }: { workspace: str
                         {d.count && d.count > 1 ? (
                           <Tooltip label={d.first ? $t("workspace.endpoints-page.firstAt", { at: d.first }) : undefined}>
                             <span className="ms-1.5 text-fg-muted">
-                              ×{d.count}
+                              ×{digits(d.count)}
                             </span>
                           </Tooltip>
                         ) : null}

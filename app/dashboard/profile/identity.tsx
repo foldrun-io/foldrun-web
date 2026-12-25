@@ -85,7 +85,7 @@ export function EmailForm({ current }: { current: string }) {
         if (body.pending) {
           return setState({ done: body.verificationSent ? $t("profile.identity.checkTheLinkInTheMail", { to: String(body.to), current: String(current) }) : $t("profile.identity.theMailToThatAddressCould") });
         }
-        const ended = body.otherSessionsEnded ? $t("profile.identity.signedOut", { v0: String(body.otherSessionsEnded === 1 ? $t("profile.identity.oneOtherBrowserWas") : $t("profile.identity.otherBrowsersWere", { otherSessionsEnded: String(body.otherSessionsEnded) })) }) : "";
+        const ended = body.otherSessionsEnded ? $t("profile.identity.signedOut", { v0: String(body.otherSessionsEnded === 1 ? $t("profile.identity.oneOtherBrowserWas") : $t("profile.identity.otherBrowsersWere", { otherSessionsEnded: body.otherSessionsEnded })) }) : "";
         setState({ done: $t("profile.identity.movedTo", { to: String(body.to), ended: String(ended), v2: String(body.verificationSent ? $t("profile.identity.checkThatInboxForTheConfirmation") : $t("profile.identity.theConfirmationMailCouldNotBe")) }) });
       }}
     >

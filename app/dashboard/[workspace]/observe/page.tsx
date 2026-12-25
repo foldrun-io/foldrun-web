@@ -1,3 +1,4 @@
+import { dayTick } from "@/components/dates";
 import { freshenDashboardProject } from "@/server/fresh";
 // Observability for one workspace: what the agents actually did, read from
 // the run journals that already hold every fact.
@@ -14,7 +15,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // built-in's gap-to-next-event includes the model thinking, so inventing a
 // latency from it would be worse than not showing one.
 
-import { $el, $rich, $t, localizedList } from "@/i18n";
+import { $el, $rich, $t, localizedList, digits, figure } from "@/i18n";
 import { Spread, ms, num, chars, WorkspaceToolsTable } from "@/components/observe-tools";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
@@ -44,7 +45,7 @@ const WINDOWS = localizedList(() => [
   { days: 90, label: $t("workspace.observe-page.90Days") },
 ]);
 
-const secs = (v: number | null) => (v === null ? "—" : v >= 100 ? `${Math.round(v)}s` : `${v.toFixed(1)}s`);
+const secs = (v: number | null) => (v === null ? "—" : figure(v >= 100 ? `${Math.round(v)}s` : `${v.toFixed(1)}s`));
 /** Seconds that are often under one — start-up phases — read as ms below a second. */
 const fine = (v: number | null) => ms(v === null ? null : v * 1000);
 // Credits charged (FOL-54): the ledger's figure, list price for a run not
@@ -139,7 +140,7 @@ export default async function ObservePage({
                         </Link>
                       </TD>
                       <TD className={dropped ? "font-medium text-danger" : "text-fg"}>
-                        {t.latest.passed}/{total}
+                        {digits(t.latest.passed)}/{digits(total)}
                       </TD>
                       <TD className="font-mono text-xs text-fg-muted">
                         {/* Either names the change — History on the file shows it. */}
@@ -148,7 +149,7 @@ export default async function ObservePage({
                       <TD className="text-fg-muted">
                         {t.previous ? (
                           <>
-                            {t.previous.passed}/{t.previous.passed + t.previous.failed}
+                            {digits(t.previous.passed)}/{digits(t.previous.passed + t.previous.failed)}
                             <span className="ms-1.5 font-mono text-xs text-fg-subtle">{t.previous.commit ? shortRev(t.previous.commit) : "—"}</span>
                           </>
                         ) : (
@@ -159,9 +160,9 @@ export default async function ObservePage({
                         {t.delta === null ? (
                           dash
                         ) : dropped ? (
-                          <Chip tone="bad">{$t("workspace.observe-page.thisChangeMadeItWorse", { delta: String(t.delta) })}</Chip>
+                          <Chip tone="bad">{$t("workspace.observe-page.thisChangeMadeItWorse", { delta: t.delta })}</Chip>
                         ) : improved ? (
-                          <Chip tone="good">+{t.delta}</Chip>
+                          <Chip tone="good">+{digits(t.delta)}</Chip>
                         ) : (
                           <span className="text-fg-subtle">{$t("workspace.observe-page.unchanged")}</span>
                         )}
@@ -187,7 +188,7 @@ export default async function ObservePage({
               <Stat label={$t("workspace.observe-page.failedRuns")} value={o.failedRuns} tone={o.failedRuns > 0 ? "danger" : undefined} />
               <Stat label={$t("workspace.observe-page.steps")} value={o.steps} />
               <Stat label={$t("workspace.observe-page.charged")} value={usd(o.chargedUsd)} />
-              <Stat label={$t("workspace.observe-page.completed")} value={o.tally.completedPct === null ? "—" : `${o.tally.completedPct}%`} />
+              <Stat label={$t("workspace.observe-page.completed")} value={o.tally.completedPct === null ? "—" : figure(`${o.tally.completedPct}%`)} />
             </StatGrid>
 
             {/* Day by day: volume with failures burned in. A bar is a link to
@@ -199,14 +200,14 @@ export default async function ObservePage({
                   { key: "runs", label: "runs", swatch: "bg-muted-strong" },
                   { key: "failed", label: "failed", swatch: "bg-danger" },
                 ]}
-                aside={$t("workspace.observe-page.busiestDayRun", { maxDayRuns: String(maxDayRuns), v1: maxDayRuns })}
+                aside={$t("workspace.observe-page.busiestDayRun", { maxDayRuns: maxDayRuns, v1: maxDayRuns })}
               />
               <div className="flex h-28 items-end gap-[2px] border-b border-line">
                 {o.days.map((d) => {
                   const h = Math.max(4, Math.round((d.runs / maxDayRuns) * 100));
                   const failH = d.runs ? (d.failed / d.runs) * h : 0;
                   return (
-                    <Tooltip key={d.day} label={$t("workspace.observe-page.runFailed", { day: String(d.day), runs: String(d.runs), v2: d.runs, failed: String(d.failed), v4: String(usd(d.chargedUsd)) })}>
+                    <Tooltip key={d.day} label={$t("workspace.observe-page.runFailed", { day: String(d.day), runs: d.runs, v2: d.runs, failed: d.failed, v4: String(usd(d.chargedUsd)) })}>
                       <div className="flex h-full min-w-0 flex-1 flex-col justify-end rounded-t-sm hover:bg-sunken">
                         {failH > 0 && <div className="w-full rounded-t-sm bg-danger" style={{ height: `${failH}%` }} />}
                         <div className={`w-full bg-muted-strong ${failH > 0 ? "" : "rounded-t-sm"}`} style={{ height: `${h - failH}%` }} />
@@ -217,8 +218,8 @@ export default async function ObservePage({
               </div>
               {o.days.length > 0 && (
                 <div className="mt-1.5 flex justify-between text-xs tabular-nums text-fg-subtle">
-                  <span>{o.days[0].day.slice(5).replace("-", "/")}</span>
-                  <span>{o.days[o.days.length - 1].day.slice(5).replace("-", "/")}</span>
+                  <span>{dayTick(o.days[0].day)}</span>
+                  <span>{dayTick(o.days[o.days.length - 1].day)}</span>
                 </div>
               )}
             </Panel>
@@ -250,7 +251,7 @@ export default async function ObservePage({
                           {a.agent}
                         </Link>
                       </TD>
-                      <TD className="text-end tabular-nums">{a.steps}</TD>
+                      <TD className="text-end tabular-nums">{digits(a.steps)}</TD>
                       <TD className={`text-end tabular-nums ${a.failed ? "font-medium text-danger" : "text-fg-subtle"}`}>{a.failed || "—"}</TD>
                       <TD className={`text-end tabular-nums ${a.retried ? "font-medium text-warning" : "text-fg-subtle"}`}>{a.retried || "—"}</TD>
                       <TD className="text-end tabular-nums text-fg-muted">{a.skipped || "—"}</TD>
@@ -267,7 +268,7 @@ export default async function ObservePage({
                       </TD>
                       <Tooltip label={a.cacheHitRate == null ? $t("workspace.observe-page.noStepReportsCacheReadsYet") : $t("workspace.observe-page.inputTokensReadFromThePrompt", { v0: String(num(a.cacheReadTokens)) })}>
                         <TD className="text-end tabular-nums text-fg-muted">
-                          {a.cacheHitRate == null ? "—" : `${Math.round(a.cacheHitRate * 100)}%`}
+                          {a.cacheHitRate == null ? "—" : figure(`${Math.round(a.cacheHitRate * 100)}%`)}
                         </TD>
                       </Tooltip>
                       <TD className="text-end tabular-nums text-fg">{usd(a.chargedUsd)}</TD>
@@ -309,7 +310,7 @@ export default async function ObservePage({
                           {p.parallel > 0 && (
                             <Tooltip label={$t("workspace.observe-page.bootedAlongsideTheStepPodNot")}>
                               <span className="ms-2 text-xs text-fg-muted">
-                                {$t("workspace.observe-page.inParallel2", { part: p.parallel < p.took.n ? $t("workspace.observe-page.onOf", { parallel: String(p.parallel), n: String(p.took.n) }) : "" })}
+                                {$t("workspace.observe-page.inParallel2", { part: p.parallel < p.took.n ? $t("workspace.observe-page.onOf", { parallel: p.parallel, n: p.took.n }) : "" })}
                               </span>
                             </Tooltip>
                           )}
@@ -353,7 +354,7 @@ export default async function ObservePage({
                   {o.flows.map((f) => (
                     <TR key={f.flow}>
                       <TD className="font-medium text-fg">{f.flow}</TD>
-                      <TD className="text-end tabular-nums">{f.runs}</TD>
+                      <TD className="text-end tabular-nums">{digits(f.runs)}</TD>
                       <TD className={`text-end tabular-nums ${f.failed ? "font-medium text-danger" : "text-fg-subtle"}`}>{f.failed || "—"}</TD>
                       <TD>
                         <Spread s={f.seconds} unit={secs} />
@@ -377,7 +378,7 @@ export default async function ObservePage({
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                           <span className="font-medium text-fg">{f.agent}</span>
                           <span className="text-fg-muted">{$t("workspace.observe-page.in", { flow: f.flow })}</span>
-                          {f.attempts > 1 && <Chip tone="warn">{$t("workspace.observe-page.attempts", { attempts: String(f.attempts) })}</Chip>}
+                          {f.attempts > 1 && <Chip tone="warn">{$t("workspace.observe-page.attempts", { attempts: f.attempts })}</Chip>}
                         </span>
                         <Link href={runHref(f.runId)} className="shrink-0 text-[13px] tabular-nums text-fg-muted hover:text-fg hover:underline">
                           {f.at.slice(0, 16).replace("T", " ")}

@@ -399,7 +399,7 @@ export function CreateForm({
                       type="button"
                       onClick={() => {
                         close();
-                        openStarter(starter);
+                        openStarter(starter, name);
                       }}
                       className={`${buttonVariants({ variant: "secondary", size: "xs" })} mt-2`}
                     >

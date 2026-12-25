@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { configMatter } from "@/lib/matter";
 import { listHookDirs, readHookDef, hookNames, type HookDef } from "@/lib/hooks";
+import { isPlatformEvent } from "@/lib/platform-hooks";
 import { workspaceDir, accountDir, listAgents, listFlows } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { resolveOwner } from "@/lib/document-header";
@@ -119,7 +120,7 @@ export interface HookTestRefusal {
  * spawned beside the platform's own credentials. A laptop (`foldrun dev`)
  * runs every step in-process anyway, so testing here is no wider than a run.
  */
-export function hookTestRefusal(env: Record<string, string | undefined> = process.env): HookTestRefusal | null {
+export function hookTestRefusal(env: Record<string, string | undefined> = process.env, cli = "foldrun"): HookTestRefusal | null {
   if (!env.FOLDRUN_RUN_ISOLATION) return null;
   return {
     ok: false,
@@ -127,10 +128,18 @@ export function hookTestRefusal(env: Record<string, string | undefined> = proces
     summary: "hooks are tested inside a run's sandbox, not from here",
     detail:
       "A hook is your own code, and on this install your code only runs inside an agent's sandbox.\n\n" +
-      "Test it locally with\n  foldrun hook test <name> --event '{…}'\n" +
+      `Test it locally with\n  ${cli} hook test <name> --event '{…}'\n` +
       "or with a test run of a flow whose agent has it under hooks:, e.g.\n" +
-      "  foldrun invoke <flow> --to <project> --test --wait",
+      `  ${cli} invoke <flow> --to <project> --test --wait`,
   };
+}
+
+/** Events whose hooks run in the platform's own sandboxed engine, so a Test
+ *  works on every install; any other hook's Test is refused where runs are
+ *  isolated (hookTestRefusal), and the page offers no button for it. */
+const IN_ENGINE: ReadonlySet<string> = new Set(["webhook.before", "run.before", "run.after", "failure.before"]);
+export function hookTestableHere(on: HookDef["on"], env: Record<string, string | undefined> = process.env): boolean {
+  return IN_ENGINE.has(on) || isPlatformEvent(on) || hookTestRefusal(env) === null;
 }
 
 /** A sample event per kind, for a Test sent with no event — the CLI's own

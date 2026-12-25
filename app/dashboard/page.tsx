@@ -44,6 +44,8 @@ import { CircleDashed, Clock3, Plus } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import { OUTCOME } from "@/components/outcome-model";
 import { fmtIn } from "@/components/workspace-overview-model";
+import { projectDescription } from "@/components/project-description";
+import { markHeld } from "@/server/flow-holds";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { Page, ResourceCard } from "@foldrun/ui/react/page";
@@ -98,11 +100,11 @@ export default async function Dashboard({
   // causes as issues, open until a person resolves them (FOL-54 step 3).
   const needs = needsList(lite, await accountIssues(tenant, scope, now, lite), now);
   const beats = heartbeats(workspaces.map((w) => w.name), lite, now, 20);
-  const upcoming = upcomingRuns(tenant, 500).filter((u) => scopeAllows(scope, u.workspace));
+  const upcoming = await markHeld(tenant, upcomingRuns(tenant, 500).filter((u) => scopeAllows(scope, u.workspace)));
   const desks = deskRows(
     workspaces.map((w) => ({ ...w, avatar: avatarUrl(tenant, "workspace", w.name) ?? undefined })),
     beats,
-    upcoming,
+    upcoming.filter((u) => !u.waitsFor),
   );
   const rest = tenant !== "default" ? `&tenant=${tenant}` : "";
   // Getting started: derived from the account, hidden per person.
@@ -157,7 +159,7 @@ export default async function Dashboard({
       href,
       icon: <Avatar name={d.name} src={d.avatar ?? null} size="sm" square />,
       name: d.name,
-      sub: d.description || $t("dashboard.page.agentsFlows", { agents: String(d.agents), flows: String(d.flows) }),
+      sub: projectDescription(d.description) || $t("dashboard.page.agentsFlows", { agents: d.agents, flows: d.flows }),
       cells: {
         status: <Status outcome={last?.outcome ?? "quiet"} label={last ? undefined : $t("dashboard.page.noRuns")} />,
         runs: <Cells beat={d.beat} n={12} tenant={tenant} />,
@@ -169,9 +171,9 @@ export default async function Dashboard({
           href={href}
           mark={mark}
           name={d.name}
-          sub={$t("dashboard.page.agentFlow", { agents: String(d.agents), v1: d.agents, flows: String(d.flows), v3: d.flows })}
+          sub={$t("dashboard.page.agentFlow", { agents: d.agents, v1: d.agents, flows: d.flows, v3: d.flows })}
           status={d.beat.live ? "busy" : ring}
-          statusLabel={d.beat.live ? `${d.beat.live} running` : last ? OUTCOME[last.outcome].hint : $t("dashboard.page.noRunsYet2")}
+          statusLabel={d.beat.live ? $t("components.outcome-model.nRunning", { n: d.beat.live }) : last ? OUTCOME[last.outcome].hint : $t("dashboard.page.noRunsYet2")}
           lines={[lastLine, ...(nextLine ? [nextLine] : [])]}
         />
       ),
@@ -227,8 +229,8 @@ export default async function Dashboard({
                 empty panels, only the way in. */}
             {!fresh && (
               <SpendPanel
-                dayUsd={spendWithin(lite, now, DAY_MS)}
-                weekUsd={spendWithin(lite, now, 7 * DAY_MS)}
+                spent={wallet?.spent}
+                runs={{ dayUsd: spendWithin(lite, now, DAY_MS), weekUsd: spendWithin(lite, now, 7 * DAY_MS) }}
                 balanceUsd={wallet?.balanceUsd ?? null}
                 href={spendHref}
                 balanceHref={`/dashboard/billing${qs}`}

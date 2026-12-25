@@ -71,6 +71,12 @@ export function statusesIn(src: string): Set<string> {
     if (ts.isCallExpression(node) && name === "refuseWith" && node.arguments[1]) {
       statusLiterals(node.arguments[1], codes);
     }
+    // throw new ApiError(message, status): errorResponse answers that status.
+    // Unread, it left 404s and 409s for the nightly fuzz to find one by one
+    // (19 to 23 Dec 2026).
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "ApiError" && node.arguments?.[1]) {
+      statusLiterals(node.arguments[1], codes);
+    }
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -89,6 +95,11 @@ function routeFiles(dir: string, out: string[] = []): string[] {
 test("the sweep reads the statuses a route writes", () => {
   const src = 'return refuse("taken", 409);\nreturn NextResponse.json(x, { status: 202 });\n// status 418 in a comment is not one';
   assert.deepEqual([...statusesIn(src)].sort(), ["202", "409"]);
+});
+
+test("the sweep reads an ApiError's status", () => {
+  const src = 'throw new ApiError(`no (${a}, 418) here`, 404);\nif (halt) throw new ApiError("paused", x === 417 ? 409 : 423);\nnew ApiError("no status");';
+  assert.deepEqual([...statusesIn(src)].sort(), ["404", "409", "423"]);
 });
 
 test("the sweep reads refuseWith's status past a message with commas, lines and templates", () => {
@@ -111,16 +122,22 @@ test("every status a route returns on purpose is in the OpenAPI document", () =>
   const files = routeFiles(path.join(root, "app/v1"));
   assert.ok(files.length > 100, `only ${files.length} route files found`);
   const missing: string[] = [];
+  let read = 0;
   for (const f of files) {
     const api = "/" + path.relative(path.join(root, "app"), path.dirname(f)).split(path.sep).join("/")
-      .replace(/\[\.\.\.(\w+)\]/g, "{$1}").replace(/\[(\w+)\]/g, "{$1}");
+      .replace(/\[\.\.\.(\w+)\]/g, "{$1}").replace(/\[(\w+)\]/g, "{$1}")
+      // The folders keep the old names; the document says project and organization.
+      .replace("{workspace}", "{project}").replace("{tenant}", "{organization}");
     const ops = doc.paths[api];
     if (!ops) continue; // a route the document leaves out on purpose (openapi.test.ts owns that)
+    read += 1;
     const documented = new Set(Object.values(ops).flatMap((op) => Object.keys(op.responses ?? {})));
     const gaps = [...statusesIn(fs.readFileSync(f, "utf8"))].filter((c) => !c.startsWith("5") && !documented.has(c));
     if (gaps.length) missing.push(`${api} returns ${gaps.join(", ")} — add it to EXTRA_STATUSES in server/openapi.ts`);
   }
   assert.deepEqual(missing, []);
+  // A rename left every project route unmatched, and so unread, from 18 to 24 Dec 2026.
+  assert.ok(read > files.length * 0.8, `only ${read} of ${files.length} route files were matched to the document`);
 });
 
 test("an MCP notification's 202 has no body; an eval run's 202 has its own", () => {

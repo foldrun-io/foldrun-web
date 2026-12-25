@@ -160,9 +160,9 @@
     "peers_list": "List peers",
     "peers_message": "Message a peer",
     "read": "Read",
-    "read_desk_run": "Read desk run",
+    "read_desk_run": "Read a project's run",
     "read_run": "Read run",
-    "recall_desk_runs": "Recall desk runs",
+    "recall_desk_runs": "Recall a project's runs",
     "recall_runs": "Recall runs",
     "review": "Review",
     "run": "Run",
@@ -272,7 +272,7 @@
     "example_flag": "The registered example. Off by default and read by nothing: turning it on changes nothing. Use it to try the console, the API and the CLI.",
     "beta_program": "This organization's opt-in to beta features: every flag marked beta is on for it before its rollout reaches it. The organization's admins turn it on or off (Settings → Advanced); the operator may too.",
     "example_beta": "The registered example of a beta flag: on for organizations in the beta, off for the rest, and read by nothing — turning it on changes nothing.",
-    "code_run": "code_run: the organization's keys and MCP may run bash in a cloud sandbox of its own (POST /v1/code, the code_run server tool), charged at compute prices. On for every organization; the operator may turn it off."
+    "code_run": "Your organization's keys and MCP may run bash in a cloud sandbox of their own (POST /v1/code, the code_run server tool), charged at compute prices."
   },
   "historyNote": {
     "start": "versions start here"
@@ -297,5 +297,43 @@
     "alert": "Alert",
     "security": "Security",
     "all": "All events"
+  },
+  "mail": {
+    "security": {
+      "label": "Security",
+      "about": "Password resets, email confirmations, changes to your sign-in email, and new profile setup.",
+      "why": "These help you recover access to your profile and tell you if someone else tried to sign in."
+    },
+    "invites": {
+      "label": "Invites",
+      "about": "An invitation to join an organization. Sent once, to an address someone typed.",
+      "why": "an invite is a one-off message someone asked to send you, not a subscription"
+    },
+    "billing": {
+      "label": "Billing failures",
+      "about": "A payment that failed, and the grace period before runs stop.",
+      "why": "a failed payment you never hear about is an organization that stops working without warning"
+    },
+    "account": {
+      "label": "Organization notices",
+      "about": "Something about the organization stopped working on its own, or is about to: a notification webhook switched off after days of failures, a close request, an API route it still calls being switched off.",
+      "why": "each one is the only message saying a thing you rely on has stopped"
+    },
+    "run_alerts": {
+      "label": "Run alerts",
+      "about": "A run failed, finished, or was blocked; a flow was quarantined, a run passed its SLA, a budget is nearly spent. Mail from a {@workspace.one}'s notify: email, or to a flow's owner when the {@workspace.one} has no notify:."
+    },
+    "approvals": {
+      "label": "Approval requests",
+      "about": "A run is waiting for a person, with approve and reject links. Off means you decide from the dashboard."
+    },
+    "low_balance": {
+      "label": "Low-balance warnings",
+      "about": "Credits are below the warning level. Runs still stop at zero whether or not you are told."
+    },
+    "product_updates": {
+      "label": "Product updates",
+      "about": "What changed in {brand}. Rare."
+    }
   }
 }

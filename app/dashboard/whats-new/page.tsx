@@ -6,7 +6,7 @@
 // routes on their way out, from server/api-version.ts.
 
 import { withLearnMore } from "@/components/learn-more";
-import { $rich, $t, brandDocsUrl, currentBrand, localizedList } from "@/i18n";
+import { $rich, $t, brandDocsUrl, currentBrand, localizedList, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Card, Chip, EmptyState, Panel } from "@foldrun/ui/react/page";
 import { Sparkles } from "lucide-react";
@@ -14,6 +14,7 @@ import { releases, versionInfo, type Release, type NoteLine } from "@/server/rel
 import { ComponentTable, VersionFacts, componentName } from "@/components/version-table";
 import { apiChangelog, type ApiChangelog } from "@/server/api-version";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { LocalTime } from "@/components/local-time";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -28,8 +29,6 @@ const GROUPS: { key: keyof NonNullable<Release["notes"]>; title: string }[] = lo
   { key: "docs", title: $t("whats-new.page.docs") },
   { key: "other", title: $t("whats-new.page.other") },
 ]);
-
-const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null);
 
 function Line({ n }: { n: NoteLine }) {
   return (
@@ -65,7 +64,7 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
           {current && <Chip tone="good">{$t("whats-new.page.running")}</Chip>}
         </h2>
         <p className="text-sm text-fg-muted">
-          {day(r.released_at)}
+          {r.released_at && <LocalTime iso={r.released_at} />}
           {r.previous && <>{" "}{$rich("whats-new.page.since", { previous: r.previous, a: (chunks) => <a href={`#${r.previous}`} className="font-mono underline underline-offset-2">{chunks}</a> })}</>}
         </p>
       </div>
@@ -81,7 +80,7 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
           {GROUPS.filter((g) => r.notes![g.key].length).map((g) => (
             <section key={g.key}>
               <h3 className="mb-1.5 text-sm font-medium text-fg">
-                {g.title} <span className="font-normal text-fg-muted">{r.notes![g.key].length}</span>
+                {g.title} <span className="font-normal text-fg-muted">{digits(r.notes![g.key].length)}</span>
               </h3>
               <ul>
                 {r.notes![g.key].map((n) => (
@@ -106,7 +105,7 @@ function ApiCard({ api }: { api: ApiChangelog }) {
           <Chip tone="good">{$t("whats-new.page.current")}</Chip>
         </h2>
         <p className="text-sm text-fg-muted">
-          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link underline underline-offset-2">{chunks}</Link>, supportMonths: String(api.supportMonths), link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
+          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link underline underline-offset-2">{chunks}</Link>, supportMonths: api.supportMonths, link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
         </p>
       </div>
       {broke.length === 0 && api.deprecations.length === 0 ? (

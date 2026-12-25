@@ -5,7 +5,7 @@
 // which is a method and a path, shown exactly as recorded and never run
 // through the tool resolver. The raw identity is the hover of a titled row.
 
-import { $t } from "@/i18n";
+import { $t, digits, figure } from "@/i18n";
 import { toolLabel } from "@/components/tool-title";
 import { isHttpRoute, type ToolRow } from "@/components/account-observe-model";
 import type { Sampled, ToolStat } from "@/platform/observe";
@@ -15,7 +15,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 const dash = <span className="text-fg-subtle">—</span>;
 
-export const ms = (v: number | null) => (v === null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`);
+export const ms = (v: number | null) => (v === null ? "—" : figure(v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`));
 
 // Deterministic grouping — toLocaleString on the server formats with the
 // BOX's locale, and this page renders on the server.
@@ -23,7 +23,7 @@ export const num = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, 
 
 /** Characters as a reader sizes them: 52k, 1.2M. */
 export const chars = (v: number | null) =>
-  v === null ? "—" : v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v);
+  v === null ? "—" : figure(v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
 
 /** p50 / p95 with the sample count they rest on, or just the worst case. */
 export function Spread({ s, unit }: { s: Sampled; unit: (v: number | null) => string }) {
@@ -31,15 +31,15 @@ export function Spread({ s, unit }: { s: Sampled; unit: (v: number | null) => st
   if (s.p50 === null) {
     // Too few to summarise; the worst one is still a fact.
     return (
-      <Tooltip label={$t("workspace.observe-page.sampleTooFewForPercentiles", { n: String(s.n), v1: s.n })}>
+      <Tooltip label={$t("workspace.observe-page.sampleTooFewForPercentiles", { n: s.n, v1: s.n })}>
         <span className="text-fg-tertiary">
-          ≤{unit(s.max)} <span className="text-fg-subtle">(n={s.n})</span>
+          ≤{unit(s.max)} <span className="text-fg-subtle">(n={digits(s.n)})</span>
         </span>
       </Tooltip>
     );
   }
   return (
-    <Tooltip label={$t("workspace.observe-page.overSamples", { n: String(s.n) })}>
+    <Tooltip label={$t("workspace.observe-page.overSamples", { n: s.n })}>
       <span className="text-fg-tertiary">
         {unit(s.p50)} <span className="text-fg-subtle">/ p95 {unit(s.p95)}</span>
       </span>
@@ -77,7 +77,7 @@ export function WorkspaceToolsTable({ tools }: { tools: ToolStat[] }) {
                     {tools.map((t) => (
                       <TR key={t.tool ?? t.name}>
                         <TD className="text-xs text-fg"><ObserveToolName tool={t.tool} name={t.name} /></TD>
-                        <TD className="text-end tabular-nums">{t.calls}</TD>
+                        <TD className="text-end tabular-nums">{digits(t.calls)}</TD>
                         <TD className={`text-end tabular-nums ${t.errors ? "font-medium text-danger" : "text-fg-subtle"}`}>{t.errors || "—"}</TD>
                         <TD>
                           {t.measured === 0 ? (
@@ -90,12 +90,12 @@ export function WorkspaceToolsTable({ tools }: { tools: ToolStat[] }) {
                             <Spread s={t.ms} unit={ms} />
                           )}
                         </TD>
-                        <Tooltip label={t.resultSize && t.resultSize.n > 0 ? $t("workspace.observe-page.charactersOverResultsOver10k", { v0: String(num(t.resultChars)), n: String(t.resultSize.n), heavyCalls: String(t.heavyCalls) }) : $t("workspace.observe-page.noResultSizesRecordedYetFrom")} side="bottom">
+                        <Tooltip label={t.resultSize && t.resultSize.n > 0 ? $t("workspace.observe-page.charactersOverResultsOver10k", { v0: String(num(t.resultChars)), n: t.resultSize.n, heavyCalls: t.heavyCalls }) : $t("workspace.observe-page.noResultSizesRecordedYetFrom")} side="bottom">
                           <TD>
                             {t.resultSize && t.resultSize.n > 0 ? (
                               <span className="inline-flex items-center gap-1.5">
                                 <Spread s={t.resultSize} unit={chars} />
-                                {t.heavyCalls > 0 && <Chip tone="warn">{$t("workspace.observe-page.heavy", { heavyCalls: String(t.heavyCalls) })}</Chip>}
+                                {t.heavyCalls > 0 && <Chip tone="warn">{$t("workspace.observe-page.heavy", { heavyCalls: t.heavyCalls })}</Chip>}
                               </span>
                             ) : (
                               dash
@@ -127,14 +127,14 @@ export function AccountToolsTable({ tools }: { tools: ToolRow[] }) {
                   {tools.map((t) => (
                     <TR key={t.tool}>
                       <TD className="text-xs text-fg"><ObserveToolName tool={t.tool} name={t.name} /></TD>
-                      <TD className="text-end tabular-nums">{t.calls}</TD>
+                      <TD className="text-end tabular-nums">{digits(t.calls)}</TD>
                       <TD className={`whitespace-nowrap text-end tabular-nums ${t.errors ? "font-medium text-danger" : "text-fg-subtle"}`}>
-                        {t.errors}
-                        {t.errors > 0 && <span className="font-normal text-fg-subtle"> · {Math.round((t.errors / t.calls) * 100)}%</span>}
+                        {digits(t.errors)}
+                        {t.errors > 0 && <span className="font-normal text-fg-subtle"> · {digits(Math.round((t.errors / t.calls) * 100))}%</span>}
                       </TD>
                       <Tooltip label={$t("observe.page.onlyToolsThatTimeThemselvesReport")}>
                         <TD className="text-end tabular-nums text-fg-muted">
-                          {t.p95ms === null ? "—" : t.p95ms >= 1000 ? `${(t.p95ms / 1000).toFixed(1)}s` : `${Math.round(t.p95ms)}ms`}
+                          {ms(t.p95ms)}
                         </TD>
                       </Tooltip>
                       <TD className="text-xs text-fg-muted">{t.workspaces.length === 1 ? t.workspaces[0] : `${t.workspaces.length} desks`}</TD>

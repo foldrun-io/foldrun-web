@@ -5,7 +5,7 @@
 // The same tree GET …/runs/<id>/trace answers and `foldrun report --tree`
 // prints (core trace-tree.ts), built here from the run the page already polls.
 
-import { $t } from "@/i18n";
+import { $t, figure } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildTraceTree, failurePath, type TraceSpan } from "@/lib/trace-tree";
 import type { RunRecord } from "@/lib/store";
@@ -30,7 +30,7 @@ const TONE: Record<TraceSpan["status"], string> = {
 
 const ICON: Record<TraceSpan["kind"], string> = { run: "▣", step: "◆", model: "✦", tool: "→", error: "✗" };
 
-const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : grouped(n));
+const k = (n: number) => (n >= 1000 ? figure(`${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k`) : grouped(n));
 
 function Row({
   span,
@@ -75,7 +75,7 @@ function Row({
   const left = span.start !== null ? ((span.start - range.start) / range.width) * 100 : 0;
   const width = dur !== null ? Math.max(0.6, (dur / range.width) * 100) : 0;
   const facts = [
-    span.kind === "model" && span.tokens ? $t("components.run-tree.inOut", { v0: String(k(span.tokens.input)), v1: String(span.tokens.input && span.tokens.cacheRead ? $t("components.run-tree.cached", { v0: String(Math.round((100 * span.tokens.cacheRead) / span.tokens.input)) }) : ""), v2: String(k(span.tokens.output)) }) : null,
+    span.kind === "model" && span.tokens ? $t("components.run-tree.inOut", { v0: String(k(span.tokens.input)), v1: String(span.tokens.input && span.tokens.cacheRead ? $t("components.run-tree.cached", { v0: Math.round((100 * span.tokens.cacheRead) / span.tokens.input) }) : ""), v2: String(k(span.tokens.output)) }) : null,
     span.kind === "step" && span.tokens ? $t("components.run-tree.inOut2", { v0: String(k(span.tokens.input)), v1: String(k(span.tokens.output)) }) : null,
     span.stop ?? null,
     span.subagent ? `↳ ${span.subagent}` : null,

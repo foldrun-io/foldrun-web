@@ -75,7 +75,7 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
   if (tab === "in") {
     const projects = ways.projects;
     return (
-      <Page>
+      <Page className="space-y-8">
         <PageHeader title={$t("components.nav-model.apiEndpoints")} description={$rich("components.connections-view.inLine", { link: (c) => <Link href="/dashboard/docs/doors">{c}</Link> })} />
         <Panel title={$t("components.connections-view.programs")}>
           <div className="grid gap-3 text-sm">

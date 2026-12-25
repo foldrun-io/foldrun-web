@@ -315,7 +315,7 @@ let IN_PERSIAN = new Set<string>();
 export function registerPersian(catalog: Tree, terms: Record<string, Forms>): void {
   // Called once per load of persian.ts; a second call (an edited file in
   // development) replaces the first.
-  const own = expandTerms(catalog, terms);
+  const own = readRawValues(expandTerms(catalog, terms)) as Tree;
   IN_PERSIAN = new Set(keysOf(own));
   PERSIAN = createTranslator({ locale: "fa", messages: layOver(MESSAGES as Tree, own) as typeof MESSAGES });
 }
@@ -331,11 +331,53 @@ function translatorFor(key: string): typeof ENGLISH {
   return currentLocale() === "fa" && PERSIAN && IN_PERSIAN.has(key) ? PERSIAN : ENGLISH;
 }
 
+/** A count as this page writes numbers: Persian digits on a Persian page,
+ *  "12" as ever on an English one. For a number drawn by itself; one inside a
+ *  sentence is written by `$t` when it is given as a number. */
+export function digits(n: number): string {
+  return currentLocale() === "fa" ? persianDigits(n) : String(n);
+}
+
+/** A figure already written out ("1.4 s", "27 KB", "$1,234.50", "33%"), in
+ *  the page's digits: Persian ones, with their own decimal and thousands
+ *  marks, on a Persian page; as given on any other. Units stay as written.
+ *  For a formatter's own output, never for an id, a version or a port. */
+export function figure(text: string): string {
+  if (currentLocale() !== "fa") return text;
+  return text.replace(/\d[\d.,]*/g, (n) => n.replace(/,(?=\d)/g, "٬").replace(/\.(?=\d)/g, "٫").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!));
+}
+
+const persianDigits = (n: number): string => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!).replace(".", "٫");
+
+// A sentence writes `{n}` with String(n), so a Persian one said "3 ایجنت"
+// beside a plural's own "۳ هشدار". Persian sentences are given a number
+// twice: as Persian text for `{n}`, and as itself under RAW for whatever
+// chooses or formats by it (`{n, plural, …}`). Only a value passed as a
+// number is written in Persian digits: an id, a version, a cron, a port or an
+// HTTP status is passed as text and stays as it is.
+const RAW = "_raw";
+
+function readRawValues(tree: Tree): Tree {
+  return Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\{\s*(\w+)\s*(?=,\s*(?:plural|selectordinal|select|number|date|time)\b)/g, `{$1${RAW}`) : readRawValues(v)]));
+}
+
+/** The values as the sentence's language reads them. */
+function valuesFor<T>(translator: typeof ENGLISH, values: Record<string, T>): Record<string, T | string> {
+  if (translator !== PERSIAN) return values;
+  const out: Record<string, T | string> = {};
+  for (const [k, v] of Object.entries(values)) {
+    out[k] = typeof v === "number" ? persianDigits(v) : v;
+    out[k + RAW] = v;
+  }
+  return out;
+}
+
 type Values = Record<string, string | number | Date>;
 
 /** One sentence of the dashboard, by key. */
 export function $t(key: string, values?: Values): string {
-  return (translatorFor(key) as unknown as (k: string, v?: Values) => string)(key, { ...brandValues(), ...values });
+  const t = translatorFor(key);
+  return (t as unknown as (k: string, v?: Values) => string)(key, valuesFor<string | number | Date>(t, { ...brandValues(), ...values }));
 }
 
 type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) => ReactNode)>;
@@ -343,7 +385,8 @@ type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) =
 /** One sentence with markup in it: each <tag> in the message is drawn by the
  *  function of the same name (use-intl keys the elements). */
 export function $rich(key: string, values: RichValues): ReactNode {
-  return (translatorFor(key).rich as unknown as (k: string, v: RichValues) => ReactNode)(key, { ...brandValues(), ...values });
+  const t = translatorFor(key);
+  return (t.rich as unknown as (k: string, v: RichValues) => ReactNode)(key, valuesFor<RichValues[string]>(t, { ...brandValues(), ...values }));
 }
 
 /** An element placed inside a sentence as-is: `<localTime></localTime>` in the

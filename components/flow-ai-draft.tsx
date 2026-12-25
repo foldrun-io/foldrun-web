@@ -10,7 +10,7 @@
 // PUT only when the person presses Save and confirms — so a draft is a
 // revision like any edit, attributed and restorable from History.
 
-import { $t } from "@/i18n";
+import { $t, digits } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Textarea } from "@foldrun/ui/react/input";
@@ -118,7 +118,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
   const save = async () => {
     if (!draft) return;
     const ok = await ask({
-      title: $t("components.flow-ai-draft.saveFileTo", { length: String(draft.files.length), v1: draft.files.length, workspace: String(workspace) }),
+      title: $t("components.flow-ai-draft.saveFileTo", { length: draft.files.length, v1: draft.files.length, workspace: String(workspace) }),
       body: (
         <>
           <ul className="mb-2 list-disc ps-5 font-mono text-xs">
@@ -129,7 +129,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
             ))}
           </ul>
           {errors.length > 0
-            ? $t("components.flow-ai-draft.theCheckStillFindsErrorThe", { length: String(errors.length), v1: errors.length })
+            ? $t("components.flow-ai-draft.theCheckStillFindsErrorThe", { length: errors.length, v1: errors.length })
             : $t("components.flow-ai-draft.eachFileIsSavedAsA")}
         </>
       ),
@@ -202,7 +202,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
               />
               <div className="mt-1 flex items-center gap-2">
                 <span className="text-[11px] tabular-nums text-fg-subtle">
-                  {description.length}/{MAX}
+                  {digits(description.length)}/{digits(MAX)}
                 </span>
                 <button
                   type="button"
@@ -273,7 +273,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
                 {$t("components.flow-ai-draft.discard")}
               </button>
               <button type="button" disabled={busy !== null} onClick={() => void save()} className={buttonVariants({ variant: "primary", size: "xs" })}>
-                {busy === "save" ? $t("components.flow-ai-draft.saving") : $t("components.flow-ai-draft.saveFile", { length: String(draft.files.length), v1: draft.files.length })}
+                {busy === "save" ? $t("components.flow-ai-draft.saving") : $t("components.flow-ai-draft.saveFile", { length: draft.files.length, v1: draft.files.length })}
               </button>
             </footer>
           )}

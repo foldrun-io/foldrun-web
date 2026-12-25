@@ -9,7 +9,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // LiveRun from the stream, so the outcome and the actions change the moment
 // the run does; this page hands it what only the server knows.
 
-import { $el, $rich, $t } from "@/i18n";
+import { $el, $rich, $t, digits } from "@/i18n";
 import { runFor } from "@/server/run-links";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -23,7 +23,7 @@ import { Status } from "@/components/status";
 import { runHref } from "@/components/run-href";
 import { runLite } from "@/server/run-lite";
 import { runCharges, runCharge, runSettled } from "@/server/run-charges";
-import { moneyAt } from "@/components/money";
+import { moneyAt, costAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { RunPageKeys } from "@/components/run-page-nav";
 import { LocalTime } from "@/components/local-time";
@@ -45,7 +45,7 @@ import { RUN_INPUTS_PREFIX } from "@/lib/storage";
 
 import { requestLocale } from "@/server/locale";
 import { can } from "@/platform/permissions";
-import { viewerRole } from "@/server/users";
+import { viewerEmail, viewerRole } from "@/server/users";
 export const dynamic = "force-dynamic";
 
 export default async function RunPage({
@@ -63,6 +63,7 @@ export default async function RunPage({
   const stored = readRun(tenant, workspace, runId);
   if (!stored) notFound();
   const role = await viewerRole();
+  const viewer = await viewerEmail();
   const run = runFor(stored, { role: role ?? (process.env.FOLDRUN_DEV_NO_AUTH === "1" ? "owner" : "viewer") });
   // A shared-agent turn's trail is an admin's (FOL-550): every member reads its prompt and answer on the Runs page.
   if (run.context?.shared === true) {
@@ -154,7 +155,7 @@ export default async function RunPage({
   // FOL-163: the files the run was handed, each linked to the copy held for
   // it — what it read, whatever the storage file is now.
   const inputsPanel = run.inputs?.length ? (
-    <Panel title={$t("workspace.runs-runId-page.inputs", { length: String(run.inputs.length) })} flush>
+    <Panel title={$t("workspace.runs-runId-page.inputs", { length: run.inputs.length })} flush>
       <ul className="divide-y divide-line">
         {run.inputs.map((f) => (
           <li key={f.path} className="flex items-baseline gap-2 px-4 py-2 text-[13px]">
@@ -211,6 +212,7 @@ export default async function RunPage({
         initial={run}
         stepMoney={charges.stepsOf(run)}
         creditsPerUsd={creditsRate()}
+        startedByViewer={!!run.startedBy && run.startedBy === viewer}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {
           // Storage that cannot be read must not take the run page with it: the trace is still here.
           opsError("run_outputs.list_failed", err, { tenant, workspace, run: run.id });
@@ -270,7 +272,7 @@ export default async function RunPage({
                 >
                   {/* Focusable: the messages are only in the tooltip, so a keyboard must reach it. */}
                   <span tabIndex={0} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-                    <Fact label={$t("workspace.runs-runId-page.sessionMessages")}>{run.sessionMessages.length}</Fact>
+                    <Fact label={$t("workspace.runs-runId-page.sessionMessages")}>{digits(run.sessionMessages.length)}</Fact>
                   </span>
                 </Tooltip>
               )}
@@ -313,11 +315,12 @@ export default async function RunPage({
             </span>
           ),
           facts: [
-            { label: $t("workspace.runs-runId-page.started"), value: <LocalTime iso={run.startedAt} options={{ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }} /> },
+            { label: $t("workspace.runs-runId-page.started"), // Never cut: the year only when it is not this one, and a narrow column wraps it.
+              value: <LocalTime iso={run.startedAt} className="whitespace-normal" options={{ day: "numeric", month: "short", ...(run.startedAt.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: "numeric" as const }), hour: "2-digit", minute: "2-digit" }} /> },
             {
               label: charged ? $t("workspace.runs-runId-page.charged") : $t("workspace.runs-runId-page.estCharge"),
               value: (
-                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${planPaid > 0 ? $t("workspace.runs-runId-page.planPaid", { v0: moneyAt(planPaid, creditsRate()) }) : ""}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: String(cost.toFixed(4)) }) : ""}`}>
+                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${planPaid > 0 ? $t("workspace.runs-runId-page.planPaid", { v0: moneyAt(planPaid, creditsRate()) }) : ""}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: costAt(cost, creditsRate()) }) : ""}`}>
                   <span className="tabular-nums">
                     {runCharge(run, charges) ? moneyAt(runCharge(run, charges), creditsRate()) : "—"}
                   </span>
@@ -326,7 +329,7 @@ export default async function RunPage({
             },
             { label: $t("workspace.runs-runId-page.tokens"), value: <Tooltip label={fmtTokenDetail(tokens)}><span className="tabular-nums">{tokenLine ?? "—"}</span></Tooltip> },
             ...(history
-              ? [{ label: <>{$t("workspace.runs-runId-page.lastRuns", { length: String(same.length) })}{sameTally.completedPct === null ? "" : $t("workspace.runs-runId-page.completed", { completedPct: String(sameTally.completedPct) })}</>, value: history }]
+              ? [{ label: <>{$t("workspace.runs-runId-page.lastRuns", { length: same.length })}{sameTally.completedPct === null ? "" : $t("workspace.runs-runId-page.completed", { completedPct: sameTally.completedPct })}</>, value: history }]
               : []),
           ],
           failure: failure ? { agent: failure.agent, message: failure.message, fix: failure.fix ?? null, reason: failure.reason } : null,

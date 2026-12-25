@@ -45,7 +45,7 @@ function Diff({ ops }: { ops: DiffOp[] }) {
       return;
     }
     if (folded) {
-      out.push(<div key={`f${i}`} className="text-fg-subtle">{$t("settings.backups-controls.unchanged", { folded: String(folded) })}</div>);
+      out.push(<div key={`f${i}`} className="text-fg-subtle">{$t("settings.backups-controls.unchanged", { folded: folded })}</div>);
       folded = 0;
     }
     out.push(
@@ -55,7 +55,7 @@ function Diff({ ops }: { ops: DiffOp[] }) {
       </div>,
     );
   });
-  if (folded) out.push(<div key="tail" className="text-fg-subtle">{$t("settings.backups-controls.unchanged", { folded: String(folded) })}</div>);
+  if (folded) out.push(<div key="tail" className="text-fg-subtle">{$t("settings.backups-controls.unchanged", { folded: folded })}</div>);
   return <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-line p-2 font-mono text-xs leading-5">{out}</pre>;
 }
 
@@ -142,8 +142,8 @@ export function RestoreWorkspace({
           ) : (
             <>
               <p className="text-sm text-fg-secondary">
-                {$t("settings.backups-controls.changedBroughtBackRemoved", { length: String(plan.updated.length), length2: String(plan.added.length), length3: String(plan.removed.length) })}
-                {plan.blockedBy.length > 0 && <span className="text-warning">{" "}{$t("settings.backups-controls.runsInFlightItWillBe", { length: String(plan.blockedBy.length) })}</span>}
+                {$t("settings.backups-controls.changedBroughtBackRemoved", { length: plan.updated.length, length2: plan.added.length, length3: plan.removed.length })}
+                {plan.blockedBy.length > 0 && <span className="text-warning">{" "}{$t("settings.backups-controls.runsInFlightItWillBe", { length: plan.blockedBy.length })}</span>}
               </p>
               <ul className="space-y-1.5">
                 {plan.files.map((f) => (
@@ -249,12 +249,12 @@ export function RequestRestore({
           <Field label={$t("settings.backups-controls.asItWasAt")}>
             <Input className="w-full" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={$t("settings.backups-controls.202609281400Sydney")} required />
           </Field>
-          <Field label={$t("settings.backups-controls.snapshotOptional")}>
+          {backups.length > 0 && <Field label={$t("settings.backups-controls.snapshotOptional")}>
             <Select className="w-full" value={backupId} onChange={(e) => setBackupId(e.target.value)}>
               <option value="">{$t("settings.backups-controls.theNearestBeforeThatTime")}</option>
               {backups.map((b) => <option key={b.id} value={b.id}><SnapshotTime at={b.at} /></option>)}
             </Select>
-          </Field>
+          </Field>}
           <Field label={$t("settings.backups-controls.note")} className="sm:col-span-2">
             <Textarea className="w-full" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={$t("settings.backups-controls.whatWentWrongAndWhatYou")} />
           </Field>

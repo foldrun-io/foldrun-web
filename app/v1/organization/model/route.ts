@@ -35,7 +35,7 @@ import { providerPreset } from "@/lib/providers";
 import { platform, guardsUntrustedUrls } from "@/lib/platform";
 import { refuseInternalUrl } from "@/platform/ssrf";
 import { ChoiceConflict, choiceRefused, foldrunModelsView, ownModelKeysOn, setModelChoice } from "@/platform/model-choice";
-import { jsonObject } from "@/server/body";
+import { jsonObject, optionalString } from "@/server/body";
 
 export const dynamic = "force-dynamic";
 
@@ -64,11 +64,13 @@ export async function GET(req: NextRequest) {
 async function putOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requireAccountWide(req, "secrets:write");
-    const body = (await jsonObject(req, { optional: true })) as { provider?: string; apiKey?: string; baseUrl?: string; format?: string; source?: unknown; supply?: unknown; ifVersion?: unknown };
-    const apiKey = (body.apiKey ?? "").trim();
-    const name = (body.provider ?? "").trim().toLowerCase();
-    const baseUrl = (body.baseUrl ?? "").trim();
-    const format = (body.format ?? "").trim().toLowerCase();
+    const body = await jsonObject(req, { optional: true });
+    // Absent and null both mean "not given"; anything else that is not a string is a 400.
+    const text = (field: string) => (body[field] === null ? "" : (optionalString(body, field) ?? ""));
+    const apiKey = text("apiKey").trim();
+    const name = text("provider").trim().toLowerCase();
+    const baseUrl = text("baseUrl").trim();
+    const format = text("format").trim().toLowerCase();
     const bad = (error: string) => refuse(error, 400);
     const source = body.source;
     if (source !== undefined && source !== "own" && source !== "foldrun") return bad(`source is "own" (the organization's own key) or "foldrun" (foldrun's models)`);

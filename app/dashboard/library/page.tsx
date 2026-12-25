@@ -58,7 +58,7 @@ function UsedByLine({ uses, kind }: { uses: LibraryUse[]; kind: LibraryKind }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span className="truncate">{head}</span>
-      {shadowed.length > 0 && <Chip tone="warn">{$t("library.page.overriddenIn", { length: String(shadowed.length) })}</Chip>}
+      {shadowed.length > 0 && <Chip tone="warn">{$t("library.page.overriddenIn", { length: shadowed.length })}</Chip>}
     </span>
   );
 }

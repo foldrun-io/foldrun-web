@@ -1,5 +1,5 @@
 // One of each mail this app sends, for both brands, by the family's template
-// keys: the preview (scripts/mail-preview.ts) and mail-templates.test.ts.
+// keys: the preview (tests/mail-preview.ts) and mail-templates.test.ts.
 // Each goes through its real sender; fetch is replaced, so nothing leaves.
 import { switchedOffMail } from "@/platform/webhook-deliveries";
 import { flowMailText } from "@/platform/failure-mail";

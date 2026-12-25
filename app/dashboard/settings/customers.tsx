@@ -5,6 +5,7 @@
 // held to, and the block list. Reading is everyone's; changing is an admin's
 // over every workspace (the routes refuse anyone else).
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { withLearnMore } from "@/components/learn-more";
 import { $t, localizedList } from "@/i18n";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,7 @@ import { SettingsCard, Field } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
-import { usdDp } from "@/components/money";
+import { costAt, amountUnit, amountToUsd, amountFromUsd } from "@/components/money";
 
 interface Limits {
   startsPerMinute: number;
@@ -32,7 +33,6 @@ interface Spend {
   calls: number;
 }
 type WholeKey = Exclude<keyof Limits, "dailyModelUsd">;
-const usd = (n: number) => usdDp(n, n < 1 ? 3 : 2);
 interface Blocked {
   customer: string;
   by: string;
@@ -56,7 +56,9 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
     gatewayRpm: String(limits.gatewayRpm),
     gatewayConcurrency: String(limits.gatewayConcurrency),
   });
-  const [daily, setDaily] = useState(limits.dailyModelUsd === null ? "" : String(limits.dailyModelUsd));
+  const rate = useCreditsRate();
+  const usd = (n: number) => costAt(n, rate);
+  const [daily, setDaily] = useState(limits.dailyModelUsd === null ? "" : amountFromUsd(limits.dailyModelUsd, rate));
   const [who, setWho] = useState("");
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,9 +95,9 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
     // a real amount — a typo must never read as "take the limit away" (Codex).
     if (daily.trim() === "") patch.dailyModelUsd = null;
     else {
-      const d = Number(daily);
+      const d = amountToUsd(daily, rate);
       if (!Number.isFinite(d) || d <= 0) {
-        setError($t("settings.customers.modelSpendADayIsDollars"));
+        setError($t("settings.customers.modelSpendADayIsDollars", { unit: amountUnit(rate) }));
         return;
       }
       patch.dailyModelUsd = d;
@@ -125,7 +127,7 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LABELS.map(({ key, label, hint }) => (
-          <Field key={key} label={label} hint={$t("settings.customers.default", { hint: String(hint), v1: String(defaults[key]) })}>
+          <Field key={key} label={label} hint={$t("settings.customers.default", { hint: String(hint), v1: defaults[key] })}>
             <Input
               inputMode="numeric"
               value={draft[key]}
@@ -138,14 +140,14 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
         ))}
       </div>
       <div className="mt-3 max-w-xs">
-        <Field label={$t("settings.customers.modelSpendADay")} hint={$t("settings.customers.dollarsChargedPerCustomerUtcDay")}>
+        <Field label={$t("settings.customers.modelSpendADay")} hint={$t("settings.customers.dollarsChargedPerCustomerUtcDay", { unit: amountUnit(rate) })}>
           <Input
             inputMode="decimal"
             value={daily}
             disabled={!canManage || busy}
             placeholder={$t("settings.customers.noLimit")}
             onChange={(e) => setDaily(e.target.value.replace(/[^0-9.]/g, ""))}
-            aria-label={$t("settings.customers.modelSpendADayInDollars")}
+            aria-label={$t("settings.customers.modelSpendADayInDollars", { unit: amountUnit(rate) })}
             className="w-full tabular-nums"
           />
         </Field>
@@ -169,9 +171,9 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
                 <span className="min-w-0 flex-1 truncate font-mono text-fg">
                   <WithEmails text={x.customer} />
                 </span>
-                <span className="shrink-0 tabular-nums text-xs text-fg-subtle">{$t("settings.customers.calls", { calls: String(x.calls) })}</span>
+                <span className="shrink-0 tabular-nums text-xs text-fg-subtle">{$t("settings.customers.calls", { calls: x.calls })}</span>
                 <span className="shrink-0 tabular-nums text-xs text-fg-muted">{$t("settings.customers.today", { usd: usd(x.todayUsd) })}</span>
-                <span className="w-20 shrink-0 text-end font-medium tabular-nums text-fg">{usd(x.chargedUsd)}</span>
+                <span className="w-28 shrink-0 text-end font-medium tabular-nums text-fg">{usd(x.chargedUsd)}</span>
               </li>
             ))}
           </ul>

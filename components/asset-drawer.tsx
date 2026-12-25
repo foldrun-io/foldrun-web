@@ -54,6 +54,7 @@ import { Input, Textarea } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { Menu, MenuContent, MenuTrigger } from "@foldrun/ui/react/menu";
 import { cn } from "@foldrun/ui/react/cn";
+import { useShortcut } from "@/components/mod-key";
 import { useCan, needs } from "@/components/role";
 import { InlineEditor } from "@/components/inline-editor";
 import { VERSION_RESTORED, VersionsMenuItem, useVersions, versionKey } from "@/components/versions";
@@ -312,6 +313,7 @@ function AssetDetail({
   // A shared (account) item is the team's instructions: instructions:write.
   const writeAction = item.account ? "instructions:write" : "project:write";
   const mayWrite = useCan(writeAction);
+  const saveKey = useShortcut("S");
   const actions = useAssetActions(item, { workspace, tenant });
   const asking = useRef(false);
   const ask = async (o: Parameters<typeof actions.confirm>[0]) => {
@@ -740,7 +742,7 @@ function AssetDetail({
             ) : dirty ? (
               <span className="text-fg-muted">{$t("components.asset-drawer.unsavedChanges", { part: item.account ? $t("components.asset-drawer.sharedWithEveryWorkspace") : "" })}</span>
             ) : (
-              <span className="text-fg-subtle">{mayWrite ? (item.account ? $t("components.asset-drawer.changesHereReachEveryWorkspace") : $t("components.asset-drawer.sSaves")) : needs(writeAction)}</span>
+              <span className="text-fg-subtle">{mayWrite ? (item.account ? $t("components.asset-drawer.changesHereReachEveryWorkspace") : $t("components.asset-drawer.sSaves", { key: saveKey })) : needs(writeAction)}</span>
             )}
           </div>
           {dirty && (
@@ -748,7 +750,7 @@ function AssetDetail({
               {$t("components.asset-drawer.discard")}
             </Button>
           )}
-          <Tooltip label={mayWrite ? "⌘S" : needs(writeAction)}>
+          <Tooltip label={mayWrite ? saveKey : needs(writeAction)}>
             <span className="inline-flex">
               <Button
                 variant="primary"
@@ -1374,11 +1376,11 @@ function TestPane({ item, workspace, tenant, stale }: { item: AssetItem; workspa
   if (!h.on || !h.sample) return <Callout role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sayWhichEventItRunsOn")}</Callout>;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-fg-muted">
+      {h.testable !== false && <p className="text-sm text-fg-muted">
         {$rich("components.asset-drawer.handsTheHookASampleEvent", { on: h.on, span: (chunks) => <span className="font-mono">{chunks}</span> })}
         {stale && <span className="text-warning">{" "}{$t("components.asset-drawer.saveFirstTheTestRunsWhat")}</span>}
-      </p>
-      <HookTest workspace={workspace} tenant={tenant} hook={item.name} sample={h.sample} initiallyOpen />
+      </p>}
+      <HookTest workspace={workspace} tenant={tenant} hook={item.name} sample={h.sample} testable={h.testable !== false} initiallyOpen />
     </div>
   );
 }

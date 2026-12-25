@@ -124,7 +124,7 @@ export function ProviderCheck({
                 </p>
                 <p className="text-xs text-fg-muted">
                   {r.detail}
-                  {r.status !== null && <>{" "}{$t("settings.provider-check.http", { status: String(r.status) })}</>}{" "}{$t("settings.provider-check.ms", { ms: String(r.ms) })}
+                  {r.status !== null && <>{" "}{$t("settings.provider-check.http", { status: String(r.status) })}</>}{" "}{$t("settings.provider-check.ms", { ms: r.ms })}
                 </p>
               </div>
               <span className="shrink-0 font-mono text-xs text-fg-muted">{r.declaredIn}</span>

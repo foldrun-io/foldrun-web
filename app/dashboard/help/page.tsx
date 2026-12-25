@@ -69,8 +69,8 @@ export default async function HelpPage() {
       />
 
       <Panel title={$t("help.page.theWorkspaceOnDisk")}>
-        <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">{`my-workspace/
-  AGENTS.md              workspace-wide rules · notify: · budget:
+        <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">{`my-project/
+  AGENTS.md              project-wide rules · notify: · budget:
   agents/<name>/agent.md one folder per agent — the folder IS the agent
   flows/<name>.md        orchestration: a numbered list of [[agent]] links
   tools/<name>.md        a capability: one file, code fenced inside it

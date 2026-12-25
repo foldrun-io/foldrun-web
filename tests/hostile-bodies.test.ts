@@ -225,3 +225,42 @@ test("the document lists 409 (that name exists) for creating a flow", () => {
   // A mail that cannot be turned off (the sixth hosted fuzz run, 43911475419).
   assert.ok(doc.paths["/v1/me/notifications"].patch.responses["409"]);
 });
+
+// What the fuzz found once its exclusions stopped matching the renamed
+// organization routes (19–23 Dec 2026, every night on both editions).
+
+test("PATCH a project to a name no folder can hold is a 400 before anything is written", async () => {
+  const project = await mod("../app/v1/projects/[workspace]/route.ts");
+  const at = params({ workspace: WS });
+  const url = `/v1/projects/${WS}`;
+  for (const n of [121, 150, 256, 400]) {
+    const r = await project.PATCH(send("PATCH", url, JSON.stringify({ name: "a".repeat(n) })), at);
+    assert.equal(r.status, 400, `${n}: ${r.status} ${await r.clone().text()}`);
+    assert.match(await r.text(), /at most 120/);
+  }
+  // Nothing was left half done: a rename that fits still goes through, and back.
+  const long = "b".repeat(120);
+  const there = await project.PATCH(send("PATCH", url, JSON.stringify({ name: long })), at);
+  assert.equal(there.status, 200, await there.text());
+  const back = await project.PATCH(send("PATCH", `/v1/projects/${long}`, JSON.stringify({ name: WS })), params({ workspace: long }));
+  assert.equal(back.status, 200, await back.text());
+});
+
+test("a name too long for the disk is the caller's 400 wherever it is met", () => {
+  const err = Object.assign(new Error("ENAMETOOLONG: name too long, mkdir '/data/x'"), { code: "ENAMETOOLONG", syscall: "mkdir" });
+  assert.deepEqual(errorStatus(err), { status: 400, message: "a name in the request is too long", internal: false });
+});
+
+test("PUT /v1/organization/model refuses a field that is not a string, never a 500", async () => {
+  const model = await mod("../app/v1/organization/model/route.ts");
+  for (const field of ["provider", "apiKey", "baseUrl", "format"]) {
+    for (const v of [[], {}, 7, true]) {
+      const r = await model.PUT(send("PUT", "/v1/organization/model", JSON.stringify({ [field]: v })), params({}));
+      assert.equal(r.status, 400, `${field}: ${JSON.stringify(v)} → ${r.status} ${await r.text()}`);
+    }
+  }
+  // null still reads as "not given", as it always has: the complaint is the missing provider, not the null.
+  const r = await model.PUT(send("PUT", "/v1/organization/model", JSON.stringify({ provider: null, apiKey: null, baseUrl: null, format: null })), params({}));
+  assert.equal(r.status, 400);
+  assert.doesNotMatch(await r.text(), /must be a string/);
+});

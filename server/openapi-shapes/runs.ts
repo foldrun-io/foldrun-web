@@ -153,7 +153,7 @@ export const SHAPES: Record<string, Shape> = {
       note: str("kept with the decision"),
       at: { ...int, description: "one waiting agent's index in the run, from 0; omitted, the one waiting — with several, 400 listing them in waiting unless all is true (a pin before 2026-12-14: every one waiting)" },
       all: { type: "boolean", description: "true decides every agent waiting on a person at once; not with at, gate or payload" },
-      gate: str("the gate to decide by its id: an approval gate's opening (sg-…, decides that opening only; 409 once it was answered or the agent has stopped there again), a budget gate (bg-…) or a call a hook holds (q_…)"),
+      gate: str("the gate to decide by its id: an approval gate's opening (sg-…, decides that opening only; 409 once it was answered or the agent has stopped there again), a budget gate (bg-…) an agent whose start its agent.before hooks hold (hg-…, always named, decided by a person), or a call a hook holds (q_…)"),
       raise: { type: "number", description: "with a budget gate's id: continue with this much more, in USD" },
       payload: { description: "releases an agent parked on wait: event with this (a string, or JSON that is stringified), at most 20000 characters; not with a reject" },
     }),
@@ -240,7 +240,18 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["text"],
     ),
-    response: obj({ ok: bool, message: SessionMessageShape }),
+    response: obj({
+      ok: bool,
+      message: SessionMessageShape,
+      delivery: obj(
+        {
+          state: { type: "string", enum: ["waiting"], description: "waiting: stored for that session, not read yet. Once a turn has it, ?sent=1 shows it with run or usedAt" },
+          for: { ...obj({ name: str("whose session it is"), you: { ...bool, description: "true when it is the caller's own" } }, ["name", "you"]), type: ["object", "null"], description: "whose yes it waits for; null: a conversation with no registered owner, read by whoever continues it" },
+          until: str("unread, it is gone after this (ISO 8601)"),
+        },
+        ["state", "for", "until"],
+      ),
+    }),
   },
   // FOL-550: the project's shared coding agent.
   "GET /v1/projects/{project}/shared-agent": {
@@ -319,6 +330,16 @@ export const SHAPES: Record<string, Shape> = {
           startedBy: { type: ["string", "null"] },
           lastSummary: { type: ["string", "null"] },
         }),
+      ),
+      registered: arr(
+        obj({
+          context: str("the session's id: where a message goes"),
+          name: { type: ["string", "null"], description: "what a person named it, else null" },
+          by: str("whose session it is"),
+          mine: { ...bool, description: "true when it is the caller's own" },
+          lastSeenAt: str("when it was last opened (ISO 8601)"),
+        }, ["context", "name", "by", "mine", "lastSeenAt"]),
+        "every koder session opened in the project, on a computer or in the cloud, the most recently opened first; empty without the platform's database",
       ),
     }),
   },

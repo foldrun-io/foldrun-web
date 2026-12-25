@@ -17,6 +17,7 @@
 // so the gate cannot come back while the worker is still picking the run up.
 
 import { dashboardJson } from "@/components/dashboard-response";
+import { sendGateDecision } from "@/components/gate-decision";
 import { moneyAt } from "@/components/money";
 import { toPublic } from "@/server/public-names";
 import { $t } from "@/i18n";
@@ -50,6 +51,8 @@ interface Gate {
   agent: string;
   question: string;
   asked: boolean;
+  /** An approval on a run the reader started: someone else must give it. */
+  needsSecondPerson?: boolean;
   startedAt: string;
   waitingSince: string;
   /** FOL-669: the run's budget holds this gate — answered by naming it. */
@@ -57,6 +60,8 @@ interface Gate {
   /** FOL-793: this opening's id — named, so the answer reaches this gate and
    *  never one that opened at the same agent since. */
   gate?: string;
+  /** FOL-794: the agent.before hooks that ask before this agent starts, and why. */
+  hooks?: { hook: string; reason: string }[];
 }
 
 // Every 20 s while the tab is looked at; every 60 s while it is not. A
@@ -74,7 +79,55 @@ export function announceDecision(runId: string, step?: number) {
   window.dispatchEvent(new CustomEvent(DECIDED_EVENT, { detail: { runId, step } }));
 }
 
+/** Why a row's answer or decision did not go through. */
+export function RowRefusal({ why }: { why?: string }) {
+  return why ? <span role="alert" className="basis-full text-xs text-danger">{why}</span> : null;
+}
+
+/** The banner's headline: whose move it is. Approvals of the reader's own runs
+ *  are someone else's, and a question wants an answer, not an approval. */
+export function gatesTitle(gates: Pick<Gate, "asked" | "needsSecondPerson">[], runs: number): string {
+  const n = gates.length;
+  if (gates.every((g) => g.asked)) return n === 1 ? $t("components.pending-approvals.aRunWaitsForYourAnswer") : $t("components.pending-approvals.questionsWaitForYourAnswer", { n: String(n) });
+  if (gates.every((g) => g.needsSecondPerson)) return n === 1 ? $t("components.pending-approvals.yourRunWaitsForSomeoneElse") : $t("components.pending-approvals.yourRunsWaitForSomeoneElse", { n: String(n) });
+  if (gates.some((g) => g.asked || g.needsSecondPerson)) return $t("components.pending-approvals.gatesAreWaiting", { n: String(n) });
+  return n === 1
+    ? $t("components.pending-approvals.aRunIsWaitingForYour")
+    : runs === 1
+      ? $t("components.pending-approvals.gatesInOneRunAreWaiting", { length: String(n) })
+      : $t("components.pending-approvals.gatesInRunsAreWaitingFor", { length: String(n), length1: String(runs) });
+}
+
+/** A gate row's controls. A question is answered on the run page, where there
+ *  is room to type; the starter of a run is never offered its approval. */
+export function GateRowActions({ gate: g, href, busy, onDecide }: {
+  gate: Pick<Gate, "asked" | "needsSecondPerson" | "budget">;
+  href: string;
+  busy: boolean;
+  onDecide: (decision: "approve" | "reject") => void;
+}) {
+  return (
+    <>
+      {g.needsSecondPerson && <span className="text-xs text-fg-secondary">{$t("components.pending-approvals.someoneElseMustApprove")}</span>}
+      {!g.asked && !g.needsSecondPerson && (
+        <Button size="xs" variant="primary" disabled={busy} onClick={() => onDecide("approve")}>
+          {g.budget ? $t("components.pending-approvals.budgetContinueOnce") : $t("components.pending-approvals.approve2")}
+        </Button>
+      )}
+      {!g.asked && (
+        <Button size="xs" variant="danger-outline" disabled={busy} onClick={() => onDecide("reject")}>
+          {g.budget ? $t("components.pending-approvals.budgetStop") : $t("components.pending-approvals.reject")}
+        </Button>
+      )}
+      <Link href={href} className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
+        {g.asked ? $t("components.pending-approvals.answer") : $t("components.pending-approvals.review")}
+      </Link>
+    </>
+  );
+}
+
 const key = (g: { runId: string; at: number }) => `${g.runId}#${g.at}`;
+const openingKey = (g: Gate) => `${key(g)}#${g.budget?.gate ?? g.gate ?? ""}`;
 /** An agent's index in a run: a whole number from 0. */
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
@@ -97,6 +150,8 @@ export function PendingApprovals() {
   // Why an answer did not go through, per question — a refusal must be seen,
   // not swallowed (a viewer's click used to do nothing at all).
   const [answerError, setAnswerError] = useState<Record<string, string>>({});
+  // The same per gate, by its opening: a refusal is not shown at the next one.
+  const [gateError, setGateError] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let live = true;
@@ -153,25 +208,21 @@ export function PendingApprovals() {
     if (!g.budget && !isIndex(g.at)) return;
     const k = key(g);
     setBusy((b) => new Set(b).add(k));
-    try {
-      const res = await fetch(`/v1/projects/${g.workspace}/runs/${g.runId}/approve`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-organization": account },
-        // A budget gate is answered by naming it (FOL-669): continue once, or stop.
-        // `step` beside `at` while a deploy rolls: a server that reads only `step`
-        // must still decide this one gate, never every waiting one.
-        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : g.gate ? { decision, gate: g.gate, at: g.at } : { decision, at: g.at, step: g.at }),
-      });
-      // 409 is "already decided" — by the run page, an email link, someone
-      // else. Either way the gate is gone, and that is what the banner shows.
-      if (res.ok || res.status === 409) announceDecision(g.runId, g.at);
-    } finally {
-      setBusy((b) => {
-        const n = new Set(b);
-        n.delete(k);
-        return n;
-      });
-    }
+    // A budget gate is answered by naming it (FOL-669): continue once, or stop.
+    // `step` beside `at` while a deploy rolls: a server that reads only `step`
+    // must still decide this one gate, never every waiting one.
+    const refused = await sendGateDecision(
+      `/v1/projects/${g.workspace}/runs/${g.runId}/approve`,
+      account,
+      g.budget ? { decision, gate: g.budget.gate } : g.gate ? { decision, gate: g.gate, at: g.at } : { decision, at: g.at, step: g.at },
+    );
+    setGateError(({ [openingKey(g)]: _gone, ...rest }) => (refused ? { ...rest, [openingKey(g)]: refused } : rest));
+    if (!refused) announceDecision(g.runId, g.at);
+    setBusy((b) => {
+      const n = new Set(b);
+      n.delete(k);
+      return n;
+    });
   };
 
   const answer = async (q: Question, text: string) => {
@@ -244,11 +295,7 @@ export function PendingApprovals() {
                   <Link href={`/dashboard/${q.workspace}/runs/${q.runId}${tenantParam.replace("&", "?")}`} className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
                     {q.approval ? $t("components.pending-approvals.review") : $t("components.pending-approvals.answer")}
                   </Link>
-                  {answerError[q.id] && (
-                    <span role="alert" className="basis-full text-xs text-danger">
-                      {answerError[q.id]}
-                    </span>
-                  )}
+                  <RowRefusal why={answerError[q.id]} />
                 </li>
               ))}
             </ul>
@@ -257,11 +304,7 @@ export function PendingApprovals() {
         {gates.length > 0 && (
         <div className="flex items-center gap-2 font-medium">
           <span className="inline-flex size-2 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden />
-          {gates.length === 1
-            ? $t("components.pending-approvals.aRunIsWaitingForYour")
-            : runs.length === 1
-              ? $t("components.pending-approvals.gatesInOneRunAreWaiting", { length: String(gates.length) })
-              : $t("components.pending-approvals.gatesInRunsAreWaitingFor", { length: String(gates.length), length1: String(runs.length) })}
+          {gatesTitle(gates, runs.length)}
         </div>
         )}
         <ul className="mt-1.5 space-y-1">
@@ -284,23 +327,18 @@ export function PendingApprovals() {
                 ) : (
                   <Tooltip label={g.question}>
                     <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                      {g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
+                      {g.hooks ? $t("components.pending-approvals.hookHoldsStart", { why: g.question }) : g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
                     </span>
                   </Tooltip>
                 )}
                 <span className="text-xs text-fg-muted">{waitedFor(g.waitingSince)}</span>
-                <Button size="xs" variant="primary" disabled={busy.has(key(g))} onClick={() => decide(g, "approve")}>
-                  {g.budget ? $t("components.pending-approvals.budgetContinueOnce") : $t("components.pending-approvals.approve2")}
-                </Button>
-                <Button size="xs" variant="danger-outline" disabled={busy.has(key(g))} onClick={() => decide(g, "reject")}>
-                  {g.budget ? $t("components.pending-approvals.budgetStop") : $t("components.pending-approvals.reject")}
-                </Button>
-                <Link
+                <GateRowActions
+                  gate={g}
                   href={`/dashboard/${g.workspace}/runs/${g.runId}${tenantParam.replace("&", "?")}`}
-                  className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline"
-                >
-                  {$t("components.pending-approvals.review")}
-                </Link>
+                  busy={busy.has(key(g))}
+                  onDecide={(decision) => void decide(g, decision)}
+                />
+                <RowRefusal why={gateError[openingKey(g)]} />
               </li>
             )),
           )}

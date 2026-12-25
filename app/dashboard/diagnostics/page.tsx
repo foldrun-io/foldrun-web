@@ -11,7 +11,7 @@ import { can } from "@/platform/permissions";
 import { viewerRole, viewerScope } from "@/server/users";
 import fs from "node:fs";
 import { Activity } from "lucide-react";
-import { $t } from "@/i18n";
+import { $t, figure } from "@/i18n";
 import { Page, PageHeader, SectionTitle, EmptyState } from "@foldrun/ui/react/page";
 import { DataTable } from "@foldrun/ui/react/table";
 import { LocalTime } from "@/components/local-time";
@@ -26,7 +26,7 @@ export async function generateMetadata() {
   return { title: $t("observe.page.diagnosticsTitle") };
 }
 
-const secs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
+const secs = (ms: number) => figure(ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
 
 export default async function DiagnosticsPage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
   await requestLocale();
@@ -46,24 +46,28 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
     />
   );
   return (
-    <Page className="pb-16">
+    <Page className="space-y-8 pb-16">
       <PageHeader title={$t("observe.page.diagnosticsTitle")} description={withLearnMore($t("observe.page.diagnosticsAbout"), "api-usage#diagnostics-how-your-model-calls-went")} />
       {summary.byClient.length === 0 ? <EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNone")} /> : (
         <>
+          <section className="space-y-4">
           <SectionTitle title={$t("observe.page.diagnosticsLast7Days")} />
           {groups($t("observe.page.diagnosticsByClient"), $t("observe.page.diagnosticsClient"), summary.byClient)}
           {groups($t("observe.page.diagnosticsByModel"), $t("observe.page.diagnosticsModel"), summary.byModel)}
+          </section>
+          <section>
           <SectionTitle title={$t("observe.page.diagnosticsNewest")} />
           <DataTable
             minWidth="min-w-[820px]"
             columns={[{ label: $t("observe.page.diagnosticsWhen") }, { label: $t("observe.page.diagnosticsClient") }, { label: $t("observe.page.diagnosticsModel") }, { label: $t("observe.page.diagnosticsStatus"), align: "end" }, { label: $t("observe.page.diagnosticsTime"), align: "end" }, { label: $t("observe.page.diagnosticsToolsOffered"), align: "end" }, { label: $t("observe.page.diagnosticsToolCalls"), align: "end" }, { label: $t("observe.page.diagnosticsParallel"), align: "end" }, { label: $t("observe.page.diagnosticsToolErrors"), align: "end" }, { label: $t("observe.page.diagnosticsStop") }]}
-            rows={calls.map((c) => ({ key: c.id, cells: [<LocalTime key="t" iso={c.at.toISOString()} />, c.client, c.model, c.status || "—", secs(c.ms), c.tools || "—", c.toolCalls || "—", c.parallelCalls > 1 ? c.parallelCalls : "—", c.toolErrors || "—", c.stopReason ?? "—"] }))}
+            rows={calls.map((c) => ({ key: c.id, cells: [<LocalTime key="t" iso={c.at.toISOString()} className="whitespace-nowrap" />, <span key="c" className="whitespace-nowrap">{c.client}</span>, <span key="m" className="whitespace-nowrap">{c.model}</span>, c.status || "—", <span key="s" className="whitespace-nowrap">{secs(c.ms)}</span>, c.tools || "—", c.toolCalls || "—", c.parallelCalls > 1 ? c.parallelCalls : "—", c.toolErrors || "—", c.stopReason ?? "—"] }))}
           />
+          </section>
         </>
       )}
       <DiagnosticsTraceCard tenant={tenant} on={trace.on} until={trace.until} mayManage={mayManage} />
       {mayManage && (trace.on || trace.steps.length > 0) && (
-        <>
+        <section>
           <SectionTitle title={$t("components.diagnostics-trace.stepsTitle")} />
           {trace.steps.length === 0 ? <p className="text-sm text-fg-muted">{$t("components.diagnostics-trace.stepsNone")}</p> : (
             <DataTable
@@ -72,7 +76,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
               rows={(trace.steps as Array<{ id: string; at: Date; client: string; tool: string; input: string }>).map((t) => ({ key: t.id, cells: [<LocalTime key="t" iso={t.at.toISOString()} />, t.client, t.tool, <code key="i" className="break-all text-xs">{t.input}</code>] }))}
             />
           )}
-        </>
+        </section>
       )}
     </Page>
   );

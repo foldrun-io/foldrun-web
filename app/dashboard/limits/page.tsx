@@ -2,6 +2,7 @@
 // window the spend is, and where the warnings sit — editable in place. A
 // cap is over a day, a week or a month; unset is no limit.
 
+import { creditsRate } from "@/lib/run-budget";
 import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import { Page, PageHeader, Panel, EmptyState } from "@foldrun/ui/react/page";
 import { Wallet } from "lucide-react";
 import { Meter } from "@foldrun/ui/react/chart";
 import { BudgetCard } from "@/components/defaults-cards";
-import { usd } from "@/components/money";
+import { moneyAt } from "@/components/money";
 import { viewerScope } from "@/server/users";
 import { scopeAllows } from "@/platform/scope";
 import { BillingTabs } from "@/components/billing-tabs";
@@ -43,12 +44,12 @@ function CapRow({ title, note, standing, endpoint, tenant }: { title: string; no
           <div className="mt-2 max-w-md">
             <Meter fraction={spent / cap.usd} marks={[80, 95]} tone={pct >= 95 ? "error" : pct >= 80 ? "warn" : undefined} />
             <p className="mt-1.5 text-xs text-fg-muted">
-              {$t("limits.page.of", { spent: usd(spent), label: label ?? "", window: window, pct: String(Math.round(pct)) })}
+              {$t("limits.page.of", { spent: moneyAt(spent, creditsRate(), { tenths: true }), label: label ?? "", window: window, pct: Math.round(pct) })}
               {pct >= 100 ? $t("limits.page.atTheCapNewRunsAre", { turns: String(turns) }) : pct >= 80 ? $t("limits.page.aWarningHasBeenSent") : $t("limits.page.warningsAt80And95")}
             </p>
           </div>
         )}
-        {!cap && spent > 0 && <p className="mt-1 text-sm text-fg-muted">{$t("limits.page.spentThisMonth", { spent: usd(spent) })}</p>}
+        {!cap && spent > 0 && <p className="mt-1 text-sm text-fg-muted">{$t("limits.page.spentThisMonth", { spent: moneyAt(spent, creditsRate(), { tenths: true }) })}</p>}
       </div>
       <BudgetCard endpoint={endpoint} tenant={tenant} initial={cap} spent={spent} compact />
     </div>

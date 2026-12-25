@@ -42,6 +42,19 @@ test("an unknown /v1 path is a JSON 404 in the caller's error shape, for every m
   assert.equal(bare.status, 404);
 });
 
+test("an Anthropic SDK route foldrun does not serve says what to use instead (FOL-510)", async () => {
+  const route = (await import(ROUTE)) as Record<string, (req: NextRequest) => Response | Promise<Response>>;
+  for (const [method, p, want] of [["POST", "/v1/oauth/token", /ANTHROPIC_AUTH_TOKEN/], ["GET", "/v1/environments/e/work", /Managed Agents/], ["POST", "/v1/complete", /POST \/v1\/messages/]] as const) {
+    const res = await withErrorShape("anthropic", () => route[method]!(new NextRequest(`https://api.example.test${p}`, { method })));
+    assert.equal(res.status, 404, p);
+    assert.equal(res.headers.get("x-should-retry"), "false");
+    const { error } = (await res.json()) as { error: { type: string; message: string; code?: string } };
+    assert.equal(error.type, "not_found_error");
+    assert.equal(error.code, "route_not_offered");
+    assert.match(error.message, want);
+  }
+});
+
 test("the catch-all is no route of the API: the spec and every route list leave it out", async () => {
   const gen = (await import("../scripts/gen-openapi.mjs")) as { walkRoutes(): { path: string }[] };
   const paths = gen.walkRoutes().map((r) => r.path);

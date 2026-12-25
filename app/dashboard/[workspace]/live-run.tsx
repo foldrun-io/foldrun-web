@@ -11,10 +11,11 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
+import { runCostHere, stepCostHere } from "@/components/step-cost";
 import { runFromPublic } from "@/server/public-names";
 import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } from "@/components/value-labels";
 import { attemptFailure, stepFailure } from "@/lib/failure";
-import { $el, $rich, $t } from "@/i18n";
+import { $el, $rich, $t, digits, figure } from "@/i18n";
 import { OperatorPanel } from "@/components/operator-panel";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -33,7 +34,8 @@ import { useHydrated } from "@/components/browser-value";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { RunTimeline, traceEvents, stepSpan, fmtDur } from "@/components/run-timeline";
 import { stepInputs, stepOutputs, fmtTokens, fmtBytes, fmtCached, fmtTokenDetail, fmtTokenLine, promptCacheNote, type StepRef, deniedPaths } from "@/components/step-io-model";
-import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor } from "@/components/live-run-model";
+import { GateActions } from "@/components/gate-actions";
+import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor, heldByHooks, gateAsks } from "@/components/live-run-model";
 import type { RunOutputFile } from "@/lib/store";
 import { refusalText } from "@/lib/run-output-refusal";
 import { BrowserTheater } from "@/components/run-browser";
@@ -55,7 +57,7 @@ import { AlertTriangle, ChevronRight, CircleHelp, Code2, Ellipsis, FlaskConical,
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { EstimatedCost, estimatedCostHelp } from "@/components/estimated-cost";
-import { moneyAt, usdDp } from "@/components/money";
+import { moneyAt, costAt } from "@/components/money";
 import { creditsRateOf, creditsToUsd } from "@/lib/credits";
 import type { StepMoney } from "@/server/run-charges";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
@@ -125,7 +127,11 @@ export function LiveRun({
   page,
   stepMoney,
   creditsPerUsd = null,
+  startedByViewer = false,
 }: {
+  /** The person reading the page started this run: its approvals are someone
+   *  else's to give, its questions still theirs to answer. */
+  startedByViewer?: boolean;
   /** On the run's own page: draw the header, the callout and the facts. */
   page?: RunPageHead;
   /** On the run's own page the answer is already above: keep only the live
@@ -433,7 +439,7 @@ export function LiveRun({
       });
       return;
     }
-    document.getElementById($t("workspace.live-run.step", { id: String(run.id), i: String(i) }))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById($t("workspace.live-run.step", { id: String(run.id), i: i }))?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   // #step-3 in the address opens and shows that step — what a link from a
   // failure, an alert or a colleague's message points at.
@@ -489,7 +495,7 @@ export function LiveRun({
     if (live && grew && atPageBottom.current) bottomRef.current?.scrollIntoView({ block: "end" });
   }, [run, live]);
 
-  const totalCost = run.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const totalCost = runCostHere(run);
   const totalEstimated = run.steps.some((s) => s.costEstimated);
   // Which step's "edit & re-run" box is open, and its draft.
   const [editing, setEditing] = useState<number | null>(null);
@@ -806,7 +812,7 @@ export function LiveRun({
             <Callout size="lg" role="alert"
               tone="danger"
               icon={<XCircle />}
-              title={failedAt >= 0 ? $t("workspace.live-run.stepFailed", { v0: String(failedAt + 1), agent: String(page.failure.agent) }) : `${page.failure.agent} failed`}
+              title={failedAt >= 0 ? $t("workspace.live-run.stepFailed", { v0: failedAt + 1, agent: String(page.failure.agent) }) : `${page.failure.agent} failed`}
               actions={
                 <>
                   {failedAt >= 0 && (
@@ -841,8 +847,8 @@ export function LiveRun({
               <Callout size="lg" role="alert" key={`g${i}`} tone="warning" icon={<Hand />} title={$t("workspace.live-run.budgetGateTitle", { spent: moneyAt(st.budgetGate.spentUsd, st.budgetGate.creditsPerUsd), budget: moneyAt(st.budgetGate.ceilingUsd, st.budgetGate.creditsPerUsd) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.reviewAndDecide")}</Button>}>
                 <p className="text-fg-secondary">{$t("workspace.live-run.budgetGateBody", { steps: st.budgetGate.steps })}</p>
               </Callout>
-            ) : st.waitFor === "event" ? (
-              <Callout size="lg" role="status" key={`g${i}`} tone="info" icon={<Webhook />} title={$t("workspace.live-run.stepIsWaitingForAnExternal", { v0: String(i + 1), agent: String(st.agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.releaseOrReject")}</Button>}>
+            ) : st.waitFor === "event" && !heldByHooks(st) ? (
+              <Callout size="lg" role="status" key={`g${i}`} tone="info" icon={<Webhook />} title={$t("workspace.live-run.stepIsWaitingForAnExternal", { v0: i + 1, agent: String(st.agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.releaseOrReject")}</Button>}>
                 <p className="text-fg-secondary">{$t("workspace.live-run.whateverPostsItsEventUrlReleases")}</p>
               </Callout>
             ) : (
@@ -850,15 +856,15 @@ export function LiveRun({
                 key={`g${i}`}
                 tone="warning"
                 icon={<Hand />}
-                title={$t("workspace.live-run.stepIsWaitingForYou", { v0: String(i + 1), agent: String(st.agent) })}
-                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{st.ask ? $t("workspace.live-run.answer") : $t("workspace.live-run.reviewAndDecide")}</Button>}
+                title={startedByViewer && gateAsks(st) === "approval" ? $t("workspace.live-run.stepWaitsForSomeoneElse", { n: i + 1, agent: String(st.agent) }) : $t("workspace.live-run.stepIsWaitingForYou", { v0: i + 1, agent: String(st.agent) })}
+                actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{gateAsks(st) === "answer" ? $t("workspace.live-run.answer") : startedByViewer ? $t("workspace.live-run.review") : $t("workspace.live-run.reviewAndDecide")}</Button>}
               >
-                <p className="break-words text-fg-secondary">{st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : $t("workspace.live-run.approveItToRunOrReject")}</p>
+                <p className="break-words text-fg-secondary">{heldByHooks(st) ? $t("workspace.live-run.hooksHoldStart", { why: heldByHooks(st)!.map((a) => `${a.hook}: ${a.reason}`).join("; ") }) : st.ask ? $t("workspace.live-run.itAsks", { ask: String(st.ask) }) : startedByViewer ? $t("workspace.live-run.someoneElseMustApprove") : $t("workspace.live-run.approveItToRunOrReject")}</p>
               </Callout>
             ),
           )}
           {asks.map(({ q, i, agent }) => (
-            <Callout size="lg" role="status" key={q.id} tone="info" icon={<CircleHelp />} title={q.browser ? $t("workspace.live-run.browserNeedsYou", { n: i + 1, agent }) : $t("workspace.live-run.stepIsAskingYou", { v0: String(i + 1), agent: String(agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{q.browser ? $t("workspace.live-run.showBrowser") : $t("workspace.live-run.answer")}</Button>}>
+            <Callout size="lg" role="status" key={q.id} tone="info" icon={<CircleHelp />} title={q.browser ? $t("workspace.live-run.browserNeedsYou", { n: i + 1, agent }) : $t("workspace.live-run.stepIsAskingYou", { v0: i + 1, agent: String(agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{q.browser ? $t("workspace.live-run.showBrowser") : $t("workspace.live-run.answer")}</Button>}>
               <p className="break-words text-fg-secondary">{q.question}</p>
             </Callout>
           ))}
@@ -866,7 +872,7 @@ export function LiveRun({
           <SummaryCard
             items={[
               { label: live ? $t("workspace.live-run.runningFor") : $t("workspace.live-run.took"), value: <span className="tabular-nums">{elapsedText}</span> },
-              { label: $t("workspace.live-run.steps"), value: <span className="tabular-nums">{$t("workspace.live-run.of", { doneSteps: String(doneSteps), length: String(run.steps.length) })}</span> },
+              { label: $t("workspace.live-run.steps"), value: <span className="tabular-nums">{$t("workspace.live-run.of", { doneSteps: doneSteps, length: run.steps.length })}</span> },
               ...page.facts,
             ]}
           />
@@ -882,8 +888,8 @@ export function LiveRun({
         </>)}
         {run.test && <Tag hint={testRunHint()}>{$t("workspace.live-run.test")}</Tag>}
         {liveDot}
-        {(!compactHeader || live) && <span className="tabular-nums">{run.finishedAt || hydrated ? `${elapsed(run, clock).toFixed(1)}s` : "…"}</span>}
-        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{usdDp(totalCost, 4)}<EstimatedCost when={totalEstimated} /></span>}
+        {(!compactHeader || live) && <span className="tabular-nums">{run.finishedAt || hydrated ? figure(`${elapsed(run, clock).toFixed(1)}s`) : "…"}</span>}
+        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{costAt(totalCost, creditsPerUsd)}<EstimatedCost when={totalEstimated} /></span>}
         <span className="ms-auto flex items-center gap-2">{actions}</span>
       </div>
       )}
@@ -911,13 +917,13 @@ export function LiveRun({
         return (
           <Callout tone="info" className="px-4 py-3 text-[13px] text-fg-secondary">
             <p>
-              {$rich("workspace.live-run.testRunEveryStepRanAgainst", { effects: testEffectSummary(effects), span: (chunks) => <span className="font-medium text-info">{chunks}</span> })}
+              {run.finishedAt ? $rich("workspace.live-run.testRunEveryStepRanAgainst", { effects: testEffectSummary(effects), span: (chunks) => <span className="font-medium text-info">{chunks}</span> }) : $rich("workspace.live-run.testRunGoing", { effects: testEffectSummary(effects), span: (chunks) => <span className="font-medium text-info">{chunks}</span> })}
             </p>
             {effects.length > 0 && (
               <ul className="mt-2 space-y-0.5 font-mono text-xs">
                 {effects.map((e, i) => (
                   <li key={i}>
-                    <span className="text-info">{$t("workspace.live-run.step2", { step: String(e.step), agent: e.agent, kind: e.kind })}</span>{" "}
+                    <span className="text-info">{$t("workspace.live-run.step2", { step: e.step, agent: e.agent, kind: e.kind })}</span>{" "}
                     {e.method && e.host ? `${e.method} ${e.host}${e.path ?? ""} — ` : ""}
                     {e.summary}
                   </li>
@@ -930,12 +936,12 @@ export function LiveRun({
       {/* Outputs the install did not keep (over its size limits, FOL-126
           phase 5): named, with the limit, so a missing file is never a mystery. */}
       {run.outputsRefused && run.outputsRefused.length > 0 && (
-        <Callout tone="warning" icon={<AlertTriangle />} title={$t("workspace.live-run.outputNotKept", { v0: String(run.outputsRefusedCount ?? run.outputsRefused.length), v1: String((run.outputsRefusedCount ?? run.outputsRefused.length) === 1 ? $t("workspace.live-run.fileWas") : $t("workspace.live-run.filesWere")) })} className="px-4 py-3 text-[13px] text-fg-secondary">
+        <Callout tone="warning" icon={<AlertTriangle />} title={$t("workspace.live-run.outputNotKept", { v0: run.outputsRefusedCount ?? run.outputsRefused.length, v1: String((run.outputsRefusedCount ?? run.outputsRefused.length) === 1 ? $t("workspace.live-run.fileWas") : $t("workspace.live-run.filesWere")) })} className="px-4 py-3 text-[13px] text-fg-secondary">
           <ul className="space-y-0.5 break-words">
             {run.outputsRefused.slice(0, 10).map((r) => (
               <li key={`${r.agent}/${r.path}`}>{refusalText(r)}</li>
             ))}
-            {run.outputsRefused.length > 10 && <li>{$t("workspace.live-run.andMore", { outputsRefusedCount: String((run.outputsRefusedCount ?? run.outputsRefused.length) - 10) })}</li>}
+            {run.outputsRefused.length > 10 && <li>{$t("workspace.live-run.andMore", { outputsRefusedCount: (run.outputsRefusedCount ?? run.outputsRefused.length) - 10 })}</li>}
           </ul>
         </Callout>
       )}
@@ -970,7 +976,7 @@ export function LiveRun({
       {run.steps.length > 0 && (
         <section>
           <SectionTitle title={$t("workspace.live-run.timeline")} description={$t("workspace.live-run.dragAcrossItToZoomClick")} />
-          <RunTimeline run={run} now={clock} onSelect={showStep} />
+          <RunTimeline run={run} now={clock} onSelect={showStep} costs={run.steps.map((s, i) => { const m = moneyOf(i); return m ? (m.chargedUsd ?? m.estimatedUsd) : stepCostHere(s, run.id); })} rate={creditsPerUsd} />
         </section>
       )}
 
@@ -1043,7 +1049,7 @@ export function LiveRun({
               <ChevronRight className={cn("size-4 shrink-0 text-fg-muted transition-transform", unfolded && "rotate-90")} aria-hidden />
               <StatusDot outcome={shownOutcome} label={shownStatus} />
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="shrink-0 text-fg-muted">{$t("workspace.live-run.step3", { i: String(i + 1) })}</span>
+                <span className="shrink-0 text-fg-muted">{$t("workspace.live-run.step3", { i: i + 1 })}</span>
                 <span className="shrink-0 font-medium text-fg">{step.agent}</span>
                 <CloudMarker />
                 {help && <Tag>{$t("workspace.live-run.needsYou")}</Tag>}
@@ -1064,7 +1070,7 @@ export function LiveRun({
                       {step.delegations
                         .map((d) => {
                           const at = run.steps.findIndex((s) => s.delegation === d.id);
-                          return `${d.agent} (${at >= 0 ? $t("workspace.live-run.step4", { v0: String(at + 1) }) : ""}${d.status})`;
+                          return `${d.agent} (${at >= 0 ? $t("workspace.live-run.step4", { v0: at + 1 }) : ""}${d.status})`;
                         })
                         .join(", ")}
                     </span>
@@ -1077,7 +1083,7 @@ export function LiveRun({
                   const f = stepFailure(step);
                   const failed = (step.tries ?? []).flatMap((_, i) => {
                     const t = attemptFailure(step, i);
-                    return t ? [{ kind: t.kind, line: $t("workspace.live-run.tryFailedBecause", { n: String(i + 1), kind: labelOf(FAILURE_KIND_LABEL, t.kind) }) }] : [];
+                    return t ? [{ kind: t.kind, line: $t("workspace.live-run.tryFailedBecause", { n: i + 1, kind: labelOf(FAILURE_KIND_LABEL, t.kind) }) }] : [];
                   });
                   if (!f && !failed.length) return null;
                   // A lone failed try is said only when it adds something: no
@@ -1223,7 +1229,7 @@ export function LiveRun({
                 {$t("workspace.live-run.waitingForRoomToStart")}{run.status === "queued" ? $t("workspace.live-run.theRunWaitsInTheQueue") : ""}{$rich("workspace.live-run.since", { localTime: $el(<LocalTime iso={step.roomWait.since} />) })}
               </span>
               <span className="block">
-                {$t("workspace.live-run.startsInTurnWhenThereIs2", { part: $t("workspace.live-run.itNeedsVcpuGib", { why: step.roomWait.why, cpus: String(step.roomWait.cpus), memGiB: String(step.roomWait.memGiB) }), part2: step.roomWait.diskGiB ? $t("workspace.live-run.gibDisk", { diskGiB: String(step.roomWait.diskGiB) }) : "" })}
+                {$t("workspace.live-run.startsInTurnWhenThereIs2", { part: $t("workspace.live-run.itNeedsVcpuGib", { why: step.roomWait.why, cpus: step.roomWait.cpus, memGiB: step.roomWait.memGiB }), part2: step.roomWait.diskGiB ? $t("workspace.live-run.gibDisk", { diskGiB: step.roomWait.diskGiB }) : "" })}
               </span>
             </Callout>
           )}
@@ -1238,7 +1244,7 @@ export function LiveRun({
           )}
           {/* A `wait: event` step waits on the outside world, not a person:
               its own box, with the URL that releases it and a payload. */}
-          {step.status === "awaiting-approval" && step.waitFor === "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
+          {step.status === "awaiting-approval" && step.waitFor === "event" && !heldByHooks(step) && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <EventWaitBox workspace={workspace} tenant={tenant} runId={run.id} index={i} step={step} />
           )}
           {step.status === "awaiting-approval" && step.budgetGate && !step.budgetGate.answeredAt && (() => {
@@ -1286,12 +1292,18 @@ export function LiveRun({
               </Callout>
             );
           })()}
-          {step.status === "awaiting-approval" && step.waitFor !== "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
+          {step.status === "awaiting-approval" && (step.waitFor !== "event" || heldByHooks(step)) && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <Callout tone="warning" className="mb-4 p-3 sm:p-4" bodyClassName="space-y-3">
               <span className="flex items-center gap-2 text-sm font-medium text-fg">
                 <Hand className="size-4 shrink-0 text-warning" aria-hidden />
-                {step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : $t("workspace.live-run.waitingForYouBeforeThisStep")}
+                {heldByHooks(step) ? $t("workspace.live-run.hooksAskBeforeStart") : step.ask ? $t("workspace.live-run.thisStepAsksYou", { ask: String(step.ask) }) : startedByViewer ? $t("workspace.live-run.waitingForApprovalBeforeThisStep") : $t("workspace.live-run.waitingForYouBeforeThisStep")}
               </span>
+              {/* FOL-794: which hooks hold it, and why, in their own words. */}
+              {heldByHooks(step)?.map((a) => (
+                <span key={a.hook} className="block break-words text-[13px] text-fg-secondary">
+                  <span className="font-mono text-fg">{a.hook}</span>: {a.reason}
+                </span>
+              ))}
               {run.test && (
                 <span className="block text-[13px] text-fg-secondary">
                   {$t("workspace.live-run.thisIsATestRunApproving")}
@@ -1361,7 +1373,7 @@ export function LiveRun({
                         {material.map(({ ref, text }) => (
                           <div key={ref.index}>
                             <div className="mb-1 text-xs text-fg-muted">
-                              {$t("workspace.live-run.step5", { index: String(ref.index + 1), agent: ref.agent })}
+                              {$t("workspace.live-run.step5", { index: ref.index + 1, agent: ref.agent })}
                               {ref.item && <span className="text-fg-subtle"> ({ref.item.slice(0, 60)})</span>}
                             </div>
                             <div className="max-h-[32rem] overflow-y-auto rounded-md border border-line bg-sunken px-3 py-2">
@@ -1389,21 +1401,20 @@ export function LiveRun({
                 workspace={workspace}
                 tenant={tenant}
                 path={$t("workspace.live-run.flowsMd", { v0: String(run.flow ?? "flow") })}
-                label={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                label={gateAsks(step) === "answer" ? $t("workspace.live-run.yourAnswerItReachesTheStep") : startedByViewer ? $t("workspace.live-run.whyYouReject") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 value={notes[i] ?? ""}
                 onChange={(next) => setNotes((n) => ({ ...n, [i]: next }))}
-                placeholder={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
+                placeholder={gateAsks(step) === "answer" ? $t("workspace.live-run.yourAnswerItReachesTheStep") : startedByViewer ? $t("workspace.live-run.whyYouReject") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 rows={2}
                 className={cn(inputBase, "py-2 text-[13px]")}
               />
-              <span className="flex items-center justify-end gap-2">
-                <Button size="md" variant="danger-outline" onClick={() => decide("reject", i)} disabled={busy}>
-                  {$t("workspace.live-run.reject")}
-                </Button>
-                <Button size="md" variant="primary" onClick={() => decide("approve", i)} disabled={busy}>
-                  {$t("workspace.live-run.approve")}
-                </Button>
-              </span>
+              <GateActions
+                asks={gateAsks(step)}
+                startedByViewer={startedByViewer}
+                answered={(notes[i] ?? "").trim() !== ""}
+                busy={busy}
+                onDecide={(decision) => void decide(decision, i)}
+              />
             </Callout>
           )}
           {/* A refused decision stays said after its gate closed, beside the
@@ -1437,7 +1448,7 @@ export function LiveRun({
                   onClick={() => showStep(ref.index)}
                   className="font-medium text-fg-secondary underline-offset-2 hover:underline"
                 >
-                  {$t("workspace.live-run.step6", { index: String(ref.index + 1), agent: ref.agent })}
+                  {$t("workspace.live-run.step6", { index: ref.index + 1, agent: ref.agent })}
                 </button>
                 {ref.item && <span className="text-fg-subtle"> ({ref.item.slice(0, 40)})</span>}
               </span>
@@ -1447,12 +1458,12 @@ export function LiveRun({
             // times is one that does not know where it is, and the fix is a
             // path in its prompt, not a bigger model.
             const denied = deniedPaths(step);
-            const cost = step.costUsd != null ? usdDp(step.costUsd, 4) : null;
+            const cost = step.costUsd != null ? costAt(step.costUsd, creditsPerUsd) : null;
             const usage = [
               fmtTokenLine(step.tokens),
               typeof step.turns === "number" ? $t("workspace.live-run.nTurns", { n: step.turns }) : null,
               durationMs != null && durationMs > 0 ? fmtDur(durationMs) : null,
-              denied ? $t("workspace.live-run.pathRefused", { denied: String(denied), v1: denied }) : null,
+              denied ? $t("workspace.live-run.pathRefused", { denied: denied, v1: denied }) : null,
             ].filter(Boolean);
             // A step that wrote much of its input to the prompt cache says
             // which layer of its prompt changed since the agent's last step
@@ -1548,7 +1559,7 @@ export function LiveRun({
                           onClick={() => toggle(`${i}:data`)}
                           className="mt-1 text-[11px] font-medium text-fg-muted underline-offset-2 hover:underline"
                         >
-                          {jsonOpen ? $t("workspace.live-run.showLess") : $t("workspace.live-run.showAllLines", { length: String(jsonLines.length) })}
+                          {jsonOpen ? $t("workspace.live-run.showLess") : $t("workspace.live-run.showAllLines", { length: jsonLines.length })}
                         </button>
                       )}
                     </IoRow>
@@ -1594,11 +1605,11 @@ export function LiveRun({
                           {step.calls!.map((c) => (
                             <Tooltip key={c.id} label={c.id}>
                             <li>
-                              {c.n}. {c.model ?? $t("workspace.live-run.model")}
+                              {digits(c.n)}. {c.model ?? $t("workspace.live-run.model")}
                               {c.subagent ? ` ↳ ${c.subagent}` : ""}{" "}{$t("workspace.live-run.in2", { fmtDur: fmtDur(c.ms), fmtCount: fmtCount(c.tokens.input) })}
-                              {c.tokens.input > 0 && c.tokens.cacheRead > 0 ? $t("workspace.live-run.cached", { v0: String(Math.round((100 * c.tokens.cacheRead) / c.tokens.input)) }) : ""}{" "}{$t("workspace.live-run.out2", { fmtCount: fmtCount(c.tokens.output) })}
+                              {c.tokens.input > 0 && c.tokens.cacheRead > 0 ? $t("workspace.live-run.cached", { v0: Math.round((100 * c.tokens.cacheRead) / c.tokens.input) }) : ""}{" "}{$t("workspace.live-run.out2", { fmtCount: fmtCount(c.tokens.output) })}
                               {c.stop ? ` · ${c.stop}` : ""}
-                              {c.tools ? $t("workspace.live-run.tool", { tools: String(c.tools), v1: c.tools }) : ""}
+                              {c.tools ? $t("workspace.live-run.tool", { tools: c.tools, v1: c.tools }) : ""}
                             </li>
                             </Tooltip>
                           ))}
@@ -1671,7 +1682,7 @@ function IoPanel({ label, children }: { label: string; children: React.ReactNode
 
 /** "12.3k", "840" — a token count at a glance. */
 function fmtCount(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n);
+  return figure(n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
 }
 
 function IoRow({ k, children }: { k: string; children: React.ReactNode }) {
@@ -1728,8 +1739,8 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
  *  the tooltip, with why when that price is an estimate. Without money from the page (an older record), the token
  *  price as before. */
 function StepMoneyChip({ money, costUsd, estimated, perUsd }: { money?: StepMoney; costUsd: number | null; estimated?: boolean; perUsd: number | null }) {
-  if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}<EstimatedCost when={estimated} /></span> : null;
-  const cost = costUsd != null ? usdDp(costUsd, 4) : "—";
+  if (!money) return costUsd != null ? <span>{costAt(costUsd, perUsd)}<EstimatedCost when={estimated} /></span> : null;
+  const cost = costUsd != null ? costAt(costUsd, perUsd) : "—";
   const why = estimated && costUsd != null ? <span className="mt-1 block">{estimatedCostHelp()}</span> : null;
   if (money.chargedUsd !== null) {
     return (

@@ -95,7 +95,7 @@
     "onlyForTool": "فقط برای ابزار",
     "overviewHasUnsavedChangesSaveOr": "«تنظیمات» تغییرات ذخیره‌نشده دارد. پیش از ویرایش {file} در اینجا، آن‌ها را ذخیره کنید یا دور بریزید.",
     "remove": "حذف",
-    "sSaves": "با ⌘S ذخیره می‌شود.",
+    "sSaves": "با {key} ذخیره می‌شود.",
     "save": "ذخیره",
     "saveAnyway": "در هر صورت ذخیره شود",
     "saveFailed": "ذخیره ناموفق بود ({status})",
@@ -315,7 +315,7 @@
   },
   "assistant-model": {
     "cached": " ({v0}٪ از کش)",
-    "charged": "{tokens} · {v1} دلار کسر شد",
+    "charged": "{tokens} · {v1} کسر شد",
     "earlier": "قبل‌تر",
     "empty": "(خالی)",
     "inOut": "{v0} ورودی{cached} · {v2} خروجی",
@@ -478,6 +478,8 @@
     "noLimit": "بدون محدودیت",
     "noLimitRunsStartAsLong": "بدون محدودیت: تا وقتی سازمان اعتبار دارد اجراها شروع می‌شوند.",
     "noNotifications": "بدون اعلان",
+    "noOwnCap": "این {@workspace.one} سقف جداگانه‌ای ندارد.",
+    "noOwnCapFlow": "این فلو سقف جداگانه‌ای ندارد.",
     "nothingWarnOnly": "هیچ‌چیز، فقط هشدار",
     "notifications": "اعلان‌ها",
     "notificationsSetHere": "اعلان‌ها اینجا تنظیم شده‌اند",
@@ -497,7 +499,7 @@
     "refusedTheStepGetsA403": "دسترسی به مقصدهای خارج از فهرست با خطای ۴۰۳ در رد اجرا ثبت می‌شود.",
     "runsAtOnce": "اجراهای هم‌زمان",
     "runsHaveFinished": "اجرا تمام شده باشد",
-    "runsStopStartingOnceSSpend": "وقتی هزینه {window} به ${v1} برسد اجرای تازه‌ای شروع نمی‌شود؛ سقف هر {label} از نو سازمان می‌شود.{v3}",
+    "runsStopStartingOnceSSpend": "وقتی هزینه {window} به {v1} برسد اجرای تازه‌ای شروع نمی‌شود؛ سقف هر {label} از نو شروع می‌شود.{v3}",
     "schedulesWrittenHereFireInThis": "زمان‌بندی‌هایی که اینجا نوشته می‌شوند در این منطقه زمانی اجرا می‌شوند، مگر اینکه فلو منطقه خودش را نوشته باشد.",
     "securityFindingsAreWarningsTheDeploy": "یافته‌های امنیتی هشدار هستند: استقرار انجام می‌شود و آن‌ها را اعلام می‌کند.",
     "sendATestNotification": "ارسال اعلان آزمایشی",
@@ -507,7 +509,7 @@
     "setHereTheseReplaceTheAccount": "این آستانه‌ها جای تنظیمات سازمان را برای این {@workspace.one} می‌گیرند.",
     "shownOnEveryAgentAndFlow": "روی هر ایجنت و فلوی اینجا که مالکی از خودش نام نبرده، و روی ردگیری‌های آن نشان داده می‌شود.",
     "slackDiscordNtfyAnyRelayA": "نشانی وب‌هوک یا ارجاعی مثل $'{'SLACK_WEBHOOK_URL'}' وارد کنید.",
-    "spent": " هزینه {window} تا اینجا ${v0} بوده است.",
+    "spent": " هزینه {window} تا اینجا {v0} بوده است.",
     "stepWaitingForRoomEachStarts": "{length} ایجنت{length, plural, one {} other {}} در انتظار جا: هرکدام به نوبت و از قدیمی‌ترین شروع می‌شود و تا وقتی منتظر است هزینه‌ای ندارد.",
     "theAccountRefusesAlreadySoEvery": "محدودیت‌های شبکهٔ سازمان برای همهٔ ایجنت‌های اینجا اعمال می‌شود.",
     "theAccountS": "آستانه‌های سازمان",
@@ -533,6 +535,7 @@
     "unset": "تنظیم نشده: {from}.",
     "upToRunsMayWaitFor": "حداکثر <span>{limit}</span> اجرا می‌تواند در انتظار نوبت بماند",
     "usedOfCap": "{used} از {cap} {unit}",
+    "usedOnly": "{used} {unit}",
     "vcpuGib": "{cpus} vCPU · {memGiB} GiB",
     "waitingH": "{v0} ساعت در انتظار",
     "waitingMin": "{m} دقیقه در انتظار",
@@ -677,7 +680,7 @@
       "editorial": "مجله‌ای",
       "bold": "پررنگ"
     },
-    "generateQuote": "فایل {name} با هزینهٔ {usd} دلار ساخته شود؟",
+    "generateQuote": "فایل {name} با هزینهٔ {cost} ساخته شود؟",
     "extractText": "استخراج متن",
     "extracting": "در حال استخراج…",
     "extractingTextFailed": "استخراج متن ناموفق بود ({status})",
@@ -720,7 +723,7 @@
     "readingThisCanTakeAFew": "در حال خواندن {v0}: ممکن است چند دقیقه طول بکشد",
     "rendered": "نمای نهایی",
     "rgb": "rgb({v0},{v1},{v2})",
-    "rowColumn": "{length} ردیف{length, plural, one {} other {}} · {cols} ستون{cols, plural, one {} other {}}",
+    "rowColumn": "{length, plural, one {# ردیف} other {# ردیف}} · {cols, plural, one {# ستون} other {# ستون}}",
     "runsThatExpectToFindIt": "اجراهایی که به آن نیاز دارند دیگر آن را نمی‌بینند. این کار برگشت‌پذیر نیست.",
     "scriptsOffShownInASealed": "اسکریپت‌ها خاموش‌اند: در قابی بسته نشان داده می‌شود",
     "share": "اشتراک‌گذاری",
@@ -823,7 +826,7 @@
   },
   "find": {
     "escClose": "<kbd>esc</kbd> بستن",
-    "fOrKFromAnywhere": "<kbd>F</kbd> یا <kbd>⌘K</kbd> از هر جا",
+    "fOrKFromAnywhere": "<kbd>F</kbd> یا <kbd>{key}</kbd> از هر جا",
     "find": "جست‌وجو",
     "find2": "جست‌وجو…",
     "findAWorkspaceAgentFlowRun": "جست‌وجو در پروژه‌ها، اجراها، تنظیمات و مستندات…",
@@ -965,6 +968,8 @@
     "needsApproval": "نیازمند تأیید",
     "hookMayAsk": "هوک ممکن است تأیید بخواهد",
     "hookMayAskTitle": "{hooks} ممکن است یک فراخوانی ابزار را برای تأیید یک نفر نگه دارد؛ در این مدت ایجنت منتظر می‌ماند و سندباکس آن نگه داشته می‌شود",
+    "hookMayHoldStart": "هوک ممکن است پیش از شروع تأیید بخواهد",
+    "hookMayHoldStartTitle": "{hooks} ممکن است پیش از شروع این ایجنت از یک نفر تأیید بخواهد؛ اجرا بدون سندباکس و بدون هزینه منتظر می‌ماند تا کسی تأیید کند",
     "noSuchColumn": "چنین ستونی وجود ندارد",
     "nothingToRedo": "چیزی برای انجام دوباره نیست",
     "nothingToUndo": "چیزی برای برگرداندن نیست",
@@ -1043,12 +1048,12 @@
     "hostsPlaceholder": "preview-42.example.com, api.example.com",
     "allowedHosts": "میزبان‌های مجاز",
     "holdToHostsHelp": "نام دقیق میزبان‌ها. فقط دسترسی‌ای را که network: هر ایجنت می‌دهد محدودتر می‌کند؛ اگر خالی بماند، اجرا به هیچ میزبانی دسترسی ندارد. در این اجرا جستجوی وب، ایجنت‌های بیرونی و مرورگر سرویس‌دهنده در کار نیست.",
-    "budget": "بودجهٔ این اجرا (دلار)",
+    "budget": "بودجهٔ این اجرا ({unit})",
     "budgetPlaceholder": "بودجهٔ جریان",
     "budgetHelp": "مبلغی برابر یا کمتر از بودجهٔ جریان وارد کنید، یا این کادر را خالی بگذارید تا بودجهٔ جریان اعمال شود. وقتی اجرا به سقف برسد، پیش از شروع ایجنت بعدی تأیید می‌خواهد.",
-    "budgetCeiling": "بودجه‌ای حداکثر برابر با {ceiling, number} دلار آمریکا وارد کنید.",
-    "budgetMinimum": "دست‌کم ۰٫۰۱ دلار آمریکا وارد کنید یا کادر را خالی بگذارید.",
-    "budgetAmount": "مبلغ معتبری به دلار آمریکا وارد کنید یا کادر را خالی بگذارید.",
+    "budgetCeiling": "بودجه‌ای حداکثر برابر با {ceiling} وارد کنید.",
+    "budgetMinimum": "دست‌کم {least} وارد کنید یا کادر را خالی بگذارید.",
+    "budgetAmount": "مبلغ معتبری وارد کنید یا کادر را خالی بگذارید.",
     "hostsCeiling": "میزبان‌هایی را وارد کنید که همهٔ ایجنت‌های جریان اجازهٔ دسترسی به آن‌ها را دارند.",
     "startFailed": "اجرا شروع نشد.",
     "runFlow": "اجرای فلو"
@@ -1100,11 +1105,14 @@
     "close": "بستن",
     "context": "زمینه: {context}",
     "decision": "{decision, select, deny {رد} allow {مجاز} other {قبول}}",
+    "elsewhere": "این هوک کد خود شماست و فقط درون سندباکس ایجنت اجرا می‌شود، نه در این صفحه. برای آزمایش آن دو راه دارید.",
     "eventFor": "رویداد برای {hook}",
     "failedWith": "ناموفق: {failure}",
+    "howToTest": "روش آزمایش",
     "input": "ورودی: {stringify}",
     "ms": "{ms}ms",
     "note": "یادداشت: {note}",
+    "onYourComputer": "روی دستگاه خودتان، در پوشه {@workspace.one}",
     "reason": "دلیل: {reason}",
     "refused": "رد شد ({status}): {reason}",
     "reply": "پاسخ: {reply}",
@@ -1115,7 +1123,8 @@
     "startsRun": "{start, select, yes {اجرا شروع می‌شود} other {اجرایی شروع نمی‌شود}}",
     "test": "آزمایش",
     "theEventIsNotJson": "رویداد در قالب JSON نیست",
-    "savesInstead": "به جای آن ذخیره می‌کند:"
+    "savesInstead": "به جای آن ذخیره می‌کند:",
+    "withATestRun": "با اجرای آزمایشی فلویی که ایجنتش از این هوک استفاده می‌کند"
   },
   "hooks-model": {
     "addedContext": "{hook} زمینه اضافه کرد",
@@ -1182,8 +1191,10 @@
     "loading": "در حال بارگذاری…",
     "read": "خواندن",
     "renumberedAndTheParallelGroupsWould": "دوباره شماره‌گذاری می‌شوند و گروه‌های موازی از بین می‌روند",
-    "sSavesSuggestionsAppearAsYou": "⌘S ذخیره می‌کند · پیشنهادها هنگام نوشتن ظاهر می‌شوند · frontmatter هنگام ذخیره اعتبارسنجی می‌شود",
-    "sSavesTabIndentsTestRuns": "⌘S ذخیره می‌کند · Tab تورفتگی می‌دهد · «آزمایش» نسخه ذخیره‌شده را اجرا می‌کند",
+    "saved": "ذخیره شد",
+    "savedWithFindings": "{n, plural, one {ذخیره شد. بررسی‌ها یک مشکل در این فایل پیدا کردند:} other {ذخیره شد. بررسی‌ها # مشکل در این فایل پیدا کردند:}}",
+    "sSavesSuggestionsAppearAsYou": "{key} ذخیره می‌کند · پیشنهادها هنگام نوشتن ظاهر می‌شوند · frontmatter هنگام ذخیره اعتبارسنجی می‌شود",
+    "sSavesTabIndentsTestRuns": "{key} ذخیره می‌کند · Tab تورفتگی می‌دهد · «آزمایش» نسخه ذخیره‌شده را اجرا می‌کند",
     "save": "ذخیره",
     "saveAnyway": "در هر صورت ذخیره شود",
     "saveFailed": "ذخیره ناموفق بود ({status})",
@@ -1195,7 +1206,7 @@
     "theProgramThisToolRuns": "برنامه‌ای که این ابزار اجرا می‌کند: ",
     "unsaved": "ذخیره‌نشده",
     "yourRoleIsViewerSavingNeeds": "نقش شما بیننده است؛ ذخیره به نقش ویرایشگر یا بالاتر نیاز دارد",
-    "sSavesTabIndents": "⌘S ذخیره می‌کند · Tab تورفتگی می‌دهد",
+    "sSavesTabIndents": "{key} ذخیره می‌کند · Tab تورفتگی می‌دهد",
     "fileChangedSinceLoaded": "این فایل پس از باز شدن تغییر کرده است (کارتی دیگر در همین صفحه، یا کسی دیگر) — برای دیدنش صفحه را دوباره بارگذاری کنید. ویرایش شما هنوز اینجاست؛ اول آن را کپی کنید.",
     "draftRestored": "ویرایش ذخیره‌نشدهٔ شما نگه داشته شد و برگشت.",
     "discardDraft": "کنارش بگذار",
@@ -1259,6 +1270,8 @@
     "queued": "در صف",
     "regressed": "دوباره رخ داده",
     "runningNow": "در حال اجرا",
+    "runsLastDay": "اجراها، ۲۴ ساعت گذشته",
+    "runsLastWeek": "اجراها، ۷ روز گذشته",
     "spendToday": "هزینه امروز",
     "spentIn7Days": "هزینه ۷ روز",
     "spentToday": "هزینه امروز",
@@ -1278,7 +1291,12 @@
     "onStep": "، در {index} · {agent}",
     "runningForMin": "{v0} دقیقه است که در حال اجراست{v1}",
     "stepIsWaitingForYourApproval": "{index} · {agent} در انتظار تأیید شماست",
-    "waitingForYourApproval": "در انتظار تأیید شما"
+    "waitingForYourApproval": "در انتظار تأیید شما",
+    "spanS": "{s} ثانیه",
+    "spanM": "{m} دقیقه",
+    "spanH": "{h} ساعت",
+    "spanHM": "{h} ساعت و {m} دقیقه",
+    "spanD": "{d} روز"
   },
   "mobile-nav": {
     "askAi": "پرسش از هوش مصنوعی",
@@ -1299,7 +1317,10 @@
   },
   "money": {
     "credits": "{amount} {n, plural, one {اعتبار} other {اعتبار}}",
-    "kCredits": "{sign}{v1} هزار اعتبار"
+    "kCredits": "{sign}{v1} هزار اعتبار",
+    "lessThan": "کمتر از {amount}",
+    "unitCredits": "اعتبار",
+    "unitUsd": "دلار"
   },
   "nav-model": {
     "agents": "ایجنت‌ها",
@@ -1422,6 +1443,8 @@
     "getARunToFinish": "یک اجرا را به پایان برسانید",
     "installTheCli": "نصب CLI",
     "inviteATeammate": "دعوت از یک همکار",
+    "modelsReady": "مدل‌ها آماده‌اند",
+    "modelsReadyWhy": "ایجنت‌ها با مدل‌های پلتفرم اجرا می‌شوند و به کلید نیازی نیست.",
     "next": "بعدی",
     "npmIGFoldrunFoldrunLogin": "{cli, select, foldrun {{install} && {cli} login} other {{installer, select, none {{cli} login{loginUrl}} other {{install} && {cli} login{loginUrl}}}}}",
     "runAFlow": "اجرای یک فلو",
@@ -1482,7 +1505,17 @@
     "runningNow": "در حال اجرا",
     "stoppedByAPerson": "یک شخص آن را متوقف کرد",
     "waitingForASlot": "در انتظار جای خالی",
-    "waitingForAnApproval": "در انتظار تأیید"
+    "waitingForAnApproval": "در انتظار تأیید",
+    "running": "در حال اجرا",
+    "queued": "در صف",
+    "good": "موفق",
+    "done": "انجام شد",
+    "quiet": "بدون کار",
+    "blocked": "مسدود",
+    "bad": "مشکل‌دار",
+    "failed": "ناموفق",
+    "stopped": "متوقف شد",
+    "nRunning": "{n} اجرا در جریان"
   },
   "overview-model": {
     "1RunFailedInTheLast": "۱ اجرا در ۲۴ ساعت گذشته ناموفق بود",
@@ -1596,6 +1629,7 @@
     "couldNotAnswer2": "ارسال پاسخ ممکن نشد: {v0}",
     "gatesInOneRunAreWaiting": "{length} نقطه تأیید در یک اجرا در انتظار تأیید شماست",
     "gatesInRunsAreWaitingFor": "{length} نقطه تأیید در {length1} اجرا در انتظار تأیید شماست",
+    "hookHoldsStart": "پیش از شروع — {why}",
     "justNow": "همین حالا",
     "reject": "رد",
     "review": "بازبینی →",
@@ -1603,7 +1637,13 @@
     "budgetSpent": "{spent} از بودجهٔ {budget} خرج شده — پیش از {steps, plural, one {ایجنت بعدی} other {# ایجنت بعدی}} ادامه می‌دهید؟",
     "budgetContinueOnce": "یک بار ادامه",
     "budgetStop": "توقف اجرا",
-    "callWaitsForApproval": "تأیید یک فراخوانی {tool}"
+    "callWaitsForApproval": "تأیید یک فراخوانی {tool}",
+    "aRunWaitsForYourAnswer": "یک اجرا منتظر پاسخ شماست",
+    "questionsWaitForYourAnswer": "{n} پرسش منتظر پاسخ شماست",
+    "yourRunWaitsForSomeoneElse": "اجرایی که شما شروع کرده‌اید منتظر تأیید فرد دیگری است",
+    "yourRunsWaitForSomeoneElse": "{n} نقطه تأیید در اجراهایی که شما شروع کرده‌اید منتظر تأیید فرد دیگری است",
+    "gatesAreWaiting": "{n} نقطه تأیید منتظر تصمیم است",
+    "someoneElseMustApprove": "فرد دیگری باید این را تأیید کند"
   },
   "role": {
     "aHigherRole": "نقشی بالاتر",
@@ -1713,7 +1753,6 @@
   },
   "run-timeline": {
     "error": " · خطا",
-    "minCalc1002px": "min({left}%, calc(100% - 2px))",
     "nSteps": "{n, plural, one {# ایجنت} other {# ایجنت}}",
     "running": " · در حال اجرا",
     "runsInParallelWithTheStep": "موازی با ایجنت بالایی اجرا می‌شود (گروه {group})",
@@ -1754,6 +1793,7 @@
     "eachStopsAfterItsCurrentStep": "هر کدام پس از ایجنت فعلی‌اش متوقف می‌شود و سندباکسی که استفاده می‌کرد از بین می‌رود. آنچه تا اینجا نوشته‌اند باقی می‌ماند.",
     "rerun": "اجرای دوباره",
     "rerunRun": "{n} {v1, plural, one {اجرا} other {اجرا}} دوباره اجرا شود؟",
+    "runs": "اجرا",
     "stop": "توقف",
     "stopRun": "{n} {v1, plural, one {اجرا} other {اجرا}} متوقف شود؟",
     "theirRecordsAndOutputsGoAnything": "سوابق و خروجی‌های آن‌ها پاک می‌شود. هر کدام که هنوز در حال اجراست اول متوقف می‌شود. ردیف‌های دفتر سازمان که هزینه آن‌ها در آن ثبت شده باقی می‌ماند."
@@ -1778,6 +1818,7 @@
     "charged": "کسرشده",
     "completed": "انجام شد",
     "cost": "هزینه",
+    "count": "{n, plural, one {# اجرا} other {# اجرا}}",
     "credits": "اعتبار",
     "deleteRunItsRecordAndOutputs": "اجرای {v0} حذف شود؟ سابقه و خروجی‌های آن پاک می‌شود؛ ردیف دفتر سازمان که هزینه‌اش در آن ثبت شده باقی می‌ماند.",
     "duration": "مدت",
@@ -2038,6 +2079,7 @@
     "billing": "مالی",
     "docs": "مستندات",
     "help": "راهنما",
+    "notSignedOut": "هنوز وارد حساب هستید: سرور پاسخ نداد. دوباره تلاش کنید.",
     "profile": "نمایه",
     "settings": "تنظیمات {@account.one}",
     "signOut": "خروج",
@@ -2192,7 +2234,9 @@
     "inD": "{v0} روز دیگر",
     "inH": "{h} ساعت دیگر",
     "inM": "{m} دقیقه دیگر",
-    "inUnderAMinute": "کمتر از یک دقیقه دیگر"
+    "inUnderAMinute": "کمتر از یک دقیقه دیگر",
+    "notSet": "سکرت ثبت‌نشده: {names}",
+    "onHold": "منتظر سکرت"
   },
   "workspace-runtimes": {
     "buildingNow": "در حال ساخت",
@@ -2243,7 +2287,7 @@
   "shared-agent-live": {
     "busy": "<who></who> از این زمان در حال اجرای یک نوبت است:",
     "codeAt": "کد روی نسخه‌ی {revision} است.",
-    "empty": "هنوز نوبتی نیست. اولین پیام یک ویرایشگر کد مشترک را شروع می‌کند.",
+    "empty": "هنوز نوبتی نیست. اولین پیام یک ویرایشگر جلسهٔ مشترک را شروع می‌کند.",
     "you": "<who></who> (شما)",
     "published": "کد منتشر کرد",
     "revision": "← نسخه‌ی {revision}",
@@ -2626,5 +2670,9 @@
     "fromGithub": "ارسال از GitHub {repo} · {sha}",
     "fromGitlab": "ارسال از GitLab {repo} · {sha}",
     "gitPush": "ارسال با git · {sha}"
+  },
+  "project-description": {
+    "blank": "{@workspace.one} تازه: یک ایجنت بسازید یا از {@workspace.one} دیگری وارد کنید، سپس یک فلو بنویسید.",
+    "starter": "{@workspace.one} نمونه: ایجنت‌ها را ویرایش کنید، سپس فلو را اجرا کنید."
   }
 }

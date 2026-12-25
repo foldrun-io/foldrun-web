@@ -92,5 +92,14 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   await db.delete(schema.organizationDeletions).where(eq(schema.organizationDeletions.tenant, tenant));
   await db.delete(schema.restoreRequests).where(eq(schema.restoreRequests.tenant, tenant));
   await (await import("@/platform/tenant-delete")).deleteTenant(tenant, { confirm: tenant, by: "test" });
+
+  // A delete that stopped after the people and files were gone: the name is
+  // taken like any other, not a database error, and is offered to nobody.
+  const wanted = "half-" + crypto.randomBytes(6).toString("hex"), half = wanted + "-2", other = "someone@example.test";
+  await db.insert(schema.organizationDeletions).values({ tenant: half, actor: email, phase: "cleanup" });
+  await assert.rejects(users.createUser(other, "an unusual fixture password 42!", half, { request: "free" }), /^Error: that organization name is taken$/);
+  assert.notEqual(await users.freeAccountNameFor(wanted, other), half);
+  await db.delete(schema.organizationDeletions).where(eq(schema.organizationDeletions.tenant, half));
+  assert.equal(await users.freeAccountNameFor(wanted, other), half, "free once the delete is done");
   fs.rmSync(process.env.FOLDRUN_DATA, { recursive: true, force: true });
 });

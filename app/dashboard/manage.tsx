@@ -3,8 +3,9 @@
 // Deleting a workspace. Creation is components/create.tsx.
 
 import { $t } from "@/i18n";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useConfirm } from "@foldrun/ui/react/confirm";
+import { ConfirmDialog } from "@foldrun/ui/react/confirm";
 import { useCan } from "@/components/role";
 import type { Action } from "@/platform/permissions";
 
@@ -43,21 +44,52 @@ export function DeleteButton({
   action?: Action;
 }) {
   const router = useRouter();
-  const [confirm, confirmDialog] = useConfirm();
+  // The dialog stays open until the item is gone: what refused the delete is
+  // said in it, where the person is looking.
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const mayWrite = useCan(action);
   // Deleting is a write; a viewer gets no Delete link at all. Unlike Run,
   // this one is hidden rather than disabled: a greyed "Delete" beside every
   // row is noise on a page a viewer only reads.
   if (!mayWrite) return null;
+  const answer = async (yes: boolean) => {
+    if (busy) return;
+    if (!yes) {
+      setAsking(false);
+      return;
+    }
+    setBusy(true);
+    setFailed(null);
+    try {
+      await api(endpoint, tenant, "DELETE", body);
+      setAsking(false);
+      if (redirectTo) router.push(redirectTo);
+      else router.refresh();
+    } catch (err) {
+      setFailed($t("dashboard.manage.couldNotDelete", { reason: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
-      {confirmDialog}
+      <ConfirmDialog
+        open={asking}
+        options={{
+          title: confirmText,
+          body: failed ? <span role="alert" className="text-danger">{failed}</span> : undefined,
+          confirmLabel: busy ? $t("dashboard.manage.deleting") : failed ? $t("dashboard.manage.tryAgain") : $t("dashboard.manage.delete"),
+          cancelLabel: $t("dashboard.manage.cancel"),
+        }}
+        onResolve={(yes) => void answer(yes)}
+      />
       <button
-        onClick={async () => {
-          if (!(await confirm({ title: confirmText, confirmLabel: $t("dashboard.manage.delete") }))) return;
-          await api(endpoint, tenant, "DELETE", body);
-          if (redirectTo) router.push(redirectTo);
-          else router.refresh();
+        type="button"
+        onClick={() => {
+          setFailed(null);
+          setAsking(true);
         }}
         className={
           variant === "button"

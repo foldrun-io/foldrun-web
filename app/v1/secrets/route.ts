@@ -56,6 +56,9 @@ export async function GET(req: NextRequest) {
   }
 }
 
+const SECRET_FIELDS = new Set(["name", "value", "oauth2", "service_account", "file", "ssh", "api", "client_cert", "identity", "token_exchange",
+  "scopes", "refresh_token_expires_in", "sites", "create_only", "project", "projects", "workspace", "workspaces"]);
+
 async function putOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
@@ -87,6 +90,9 @@ async function putOnce(req: NextRequest) {
       workspaces?: unknown;
       projects?: unknown;
     };
+    // `type: "api"` beside a value was dropped, and the secret saved as a plain value (dev, 25 Dec 2026).
+    const unknown = Object.keys(body).find((f) => !SECRET_FIELDS.has(f));
+    if (unknown) return refuse(`${unknown} is not a field of a secret: its kind is the field that holds it — value, api, oauth2, service_account, ssh, client_cert, identity, token_exchange or file`, 400);
     if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
     if (!body.name) return refuse("expected { name }", 400);
     if (body.sites !== undefined && !isSiteList(body.sites)) return refuse("sites is a list of domains, like [\"api.example.com\", \"*.example.com\"]", 400);
@@ -125,7 +131,7 @@ async function putOnce(req: NextRequest) {
       body.oauth2 = recipe;
     }
     if (!body.oauth2 && !body.service_account && !body.ssh && !body.api && !body.client_cert && !body.identity && !body.token_exchange && typeof body.file !== "string" && !(typeof body.value === "string" && body.value !== "")) {
-      return refuse("expected a value, oauth2, service_account, ssh, api, client_cert, identity, token_exchange, or file", 400);
+      return refuse(`${body.name} has no value: enter one`, 400);
     }
     // Without a database, the vault write, its saved app and its sites in one hold, and only while the
     // account is there (FOL-574, Codex): a request authorized before a delete stores nothing after it. The
@@ -191,7 +197,7 @@ export async function DELETE(req: NextRequest) {
     // Deleted first, revoked after (RFC 7009): a provider that is down or
     // refuses never keeps a secret someone asked to remove; it is reported.
     const before = oauthBefore(tenant, body.name, scope);
-    deleteSecret(tenant, body.name, scope);
+    if (!deleteSecret(tenant, body.name, scope)) return refuse(`no such secret: ${body.name}`, 404);
     await forgetSecretHealth(tenant, healthKey(body.name, scope ? "workspace" : "account", scope));
     const revoked = await revokeReplaced(tenant, body.name, scope, before);
     await audit("secret.deleted", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, ...(scope ? { workspace: scope } : {}), ...(revoked ? { revoked } : {}) } });

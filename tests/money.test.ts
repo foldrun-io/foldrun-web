@@ -78,3 +78,11 @@ test("moneyAt with tenths and dp: a step's share in credits at the console's rat
   assert.equal(moneyAt(0.004, 100), "0 credits", "without tenths, whole credits as before");
   assert.equal(moneyAt(8.76, null, { dp: 4, tenths: true }), "$8.7600");
 });
+
+test("the balance badge writes Persian digits on a Persian page", () => {
+  const Badge = ({ n }: { n: number }) => createElement("b", null, moneyShortAt(n, 100));
+  const fa = (n: number) => renderToStaticMarkup(createElement(LocaleContext.Provider, { value: "fa" }, createElement(Badge, { n })));
+  assert.match(fa(61), /۶٬۱۰۰/);
+  assert.match(fa(250), /۲۵٫۰/);
+  assert.doesNotMatch(fa(61) + fa(250), /[0-9]/);
+});

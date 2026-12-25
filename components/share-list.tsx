@@ -108,7 +108,7 @@ export function ShareList({
         <h2 className="text-sm font-semibold text-fg">{$t("components.share-list.activeLinks")}</h2>
         {hidden > 0 && (
           <button type="button" className="text-xs font-medium text-fg-muted hover:text-fg" onClick={() => setAll((v) => !v)}>
-            {all ? $t("components.share-list.hideExpiredAndRevoked") : $t("components.share-list.showExpiredAndRevoked", { hidden: String(hidden) })}
+            {all ? $t("components.share-list.hideExpiredAndRevoked") : $t("components.share-list.showExpiredAndRevoked", { hidden: hidden })}
           </button>
         )}
       </div>

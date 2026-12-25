@@ -449,7 +449,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       ok: bool,
       path: str(),
       sha256: str(),
-      issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors and warnings", items: obj({ level: str("error | warn"), rule: str(), where: str(), message: str() }) },
+      content: str("the file as stored, only when that is not what was sent: a text file ends with exactly one newline"),
+      issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors, warnings and notes", items: obj({ level: str("error | warn | info"), rule: str(), where: str(), message: str() }) },
     }),
   },
   "PATCH /v1/projects/{project}/source": {
@@ -1116,6 +1117,18 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/organization/memory/history": ["404"],
   "GET /v1/organization/skills/history": ["404"],
   "POST /v1/organization/gallery": ["404"],
+  // No file at ?path= on that shelf; a rename of one that is not there, onto a
+  // name taken, or while its files change.
+  "GET /v1/organization/knowledge": ["404"],
+  "PATCH /v1/organization/knowledge": ["404", "409"],
+  "GET /v1/organization/tools": ["404"],
+  "PATCH /v1/organization/tools": ["404", "409"],
+  "GET /v1/organization/hooks": ["404"],
+  "PATCH /v1/organization/hooks": ["404", "409"],
+  "GET /v1/organization/memory": ["404"],
+  "PATCH /v1/organization/memory": ["404", "409"],
+  "GET /v1/organization/skills": ["404"],
+  "PATCH /v1/organization/skills": ["404", "409"],
   // A skill, tool or hook by that name is already in the library.
   "POST /v1/organization/knowledge": ["409"],
   "POST /v1/organization/tools": ["409"],
@@ -1160,6 +1173,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // fuzz run found one more of these until they were listed together. A
   // "* path" entry applies to each method of that path. 5xx are not listed:
   // the fuzz reports a server error whatever the document says.
+  // An amount added by hand: only the platform team may, everyone else is told where credit comes from.
+  "POST /v1/billing": ["404"],
   "* /v1/billing/partner/plans": ["404"],
   "* /v1/billing/partner/topups/quote": ["404"],
   "* /v1/billing/partner/topups": ["404"],
@@ -1181,6 +1196,27 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/projects/{project}/flows/{flow}": ["409"],
   "* /v1/projects/{project}/import": ["411", "413"],
   "POST /v1/organization/repo/land": ["409"],
+  // Built-in git is off on this install (404); the repository cannot be read just now (503).
+  "GET /v1/organization/repo": ["404", "503"],
+  // No telemetry: block to test.
+  "POST /v1/organization/telemetry/test": ["409"],
+  // That address is a member already.
+  "POST /v1/organization": ["409"],
+  // A project the request names that does not exist.
+  "GET /v1/organization/jobs": ["404"],
+  "POST /v1/organization/backups/requests": ["404"],
+  "GET /v1/assistant/conversations": ["404"],
+  // A self-hosted install has no close request (404); asked already, or the platform's own (409).
+  "POST /v1/organization/close": ["404", "409"],
+  // The organization or the project is paused; an unsaved hook that may not run here.
+  "POST /v1/projects/{project}/evals/{evalName}/grade": ["409"],
+  "POST /v1/projects/{project}/hooks/{flow}/test": ["409"],
+  // The second factor is on already, or not on.
+  "POST /v1/auth/mfa/setup": ["409"],
+  "POST /v1/auth/mfa/enable": ["409"],
+  "POST /v1/auth/mfa/disable": ["409"],
+  // A rename onto a name taken, or of a file that changed meanwhile.
+  "PATCH /v1/projects/{project}/storage": ["409"],
   "* /v1/projects/{project}/restore": ["409"],
   "* /v1/projects/{project}/runs/{runId}/answer": ["409", "413"],
   "* /v1/projects/{project}/runs/{runId}/archive": ["206", "416"],
@@ -1188,12 +1224,13 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // A run with no task on record cannot become an eval case (core's
   // promote refuses it; the route file shows no 409 itself: nightly fuzz).
   "* /v1/projects/{project}/runs/{runId}/promote": ["409"],
-  "* /v1/projects/{project}/sessions/{context}/messages": ["201", "409", "503"],
+  "* /v1/projects/{project}/sessions/{context}/messages": ["201", "404", "409", "503"],
   "* /v1/projects/{project}/sessions/{context}/messages/take": ["503"],
   "* /v1/projects/{project}/sessions/{context}/owner": ["403", "503"],
   "* /v1/projects/{project}/sessions/{context}/trust": ["403", "409", "503"],
   "* /v1/projects/{project}/shares": ["409"],
-  "* /v1/projects/{project}/snapshots": ["411", "413"],
+  "POST /v1/projects/{project}/snapshots": ["411", "413"],
+  "DELETE /v1/projects/{project}/snapshots": ["404", "409", "503"],
   "* /v1/projects/{project}/source": ["422"],
   "* /v1/projects/{project}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.

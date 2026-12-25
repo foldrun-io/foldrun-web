@@ -76,3 +76,9 @@ test("a scoped key cannot start or reconnect an OAuth grant outside its scope", 
   // Its own workspace gets past the scope check to the lookup.
   assert.equal((await call(start.POST, scoped, "POST", "/v1/oauth/start", { client: "c", secret: "S", project: "leads" })).status, 404);
 });
+
+test("a secret with no value is refused in a sentence a person can act on", async () => {
+  const res = await call(secrets.PUT, full, "PUT", "/v1/secrets", { name: "EMPTY", value: "" });
+  assert.equal(res.status, 400);
+  assert.equal(((await res.json()) as { error: string }).error, "EMPTY has no value: enter one");
+});

@@ -6,8 +6,9 @@
 // answer is a table — passing, cost and time per setting, and per case where
 // the settings differ — plus the comparisons kept before.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { localizedModel } from "@/components/model-key-status";
-import { $t } from "@/i18n";
+import { $t, digits, figure } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -20,7 +21,7 @@ import { runHref } from "@/components/run-href";
 import type { EvalComparison } from "@/lib/eval-compare";
 import { useVocabulary } from "@/components/smart-textarea";
 import { Combobox } from "@foldrun/ui/react/combobox";
-import { usdDp } from "@/components/money";
+import { costAt, amountUnit, amountToUsd, amountFromUsd, moneyAt } from "@/components/money";
 
 /** The Claude families, each its latest (FOL-753); a pinned id is typed in. */
 const TIERS = ["haiku", "sonnet", "opus", "fable"];
@@ -44,8 +45,7 @@ interface Past {
   error?: string;
 }
 
-const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
-const usd = (n: number | null) => (n === null ? "—" : usdDp(n, n < 0.1 ? 4 : 2));
+const pct = (r: number | null) => (r === null ? "—" : figure(`${Math.round(r * 100)}%`));
 
 export function ComparePanel({
   workspace,
@@ -72,7 +72,12 @@ export function ComparePanel({
     { model: "sonnet", effort: "", agent: "" },
   ]);
   const [repeat, setRepeat] = useState(1);
+  // Held in dollars, as the API takes it; typed in credits where there is a rate.
   const [maxUsd, setMaxUsd] = useState(5);
+  // As typed until the field is left: held to its bounds on every key, "300"
+  // could not be written (3 became 50).
+  const [typed, setTyped] = useState<string | null>(null);
+  const rate = useCreditsRate();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -177,7 +182,7 @@ export function ComparePanel({
   return (
     <div>
       <p className="mb-4 text-sm text-fg-muted">
-        {$t("workspace.evals-compare-panel.eachSettingRunsEveryCaseAs", { part: repeat > 1 ? $t("workspace.evals-compare-panel.times", { repeat: String(repeat) }) : "" })}
+        {$t("workspace.evals-compare-panel.eachSettingRunsEveryCaseAs", { part: repeat > 1 ? $t("workspace.evals-compare-panel.times", { repeat: repeat }) : "" })}
       </p>
       {canStart && (<>
       <div className="space-y-2">
@@ -226,11 +231,11 @@ export function ComparePanel({
           <Input type="number" min={1} max={5} value={repeat} onChange={(e) => setRepeat(Math.min(5, Math.max(1, Number(e.target.value) || 1)))} className="w-16" />
         </label>
         <label>
-          <span className={labelClass}>{$t("workspace.evals-compare-panel.spendLimitUsd")}</span>
-          <Input type="number" min={0.5} max={100} step={0.5} value={maxUsd} onChange={(e) => setMaxUsd(Math.min(100, Math.max(0.5, Number(e.target.value) || 5)))} className="w-20" />
+          <span className={labelClass}>{$t("workspace.evals-compare-panel.spendLimit", { unit: amountUnit(rate) })}</span>
+          <Input type="number" min={amountFromUsd(0.5, rate)} max={amountFromUsd(100, rate)} step={amountFromUsd(0.5, rate)} value={typed ?? amountFromUsd(maxUsd, rate)} onChange={(e) => setTyped(e.target.value)} onBlur={() => { if (typed !== null) { setMaxUsd(Math.min(100, Math.max(0.5, amountToUsd(typed, rate) || 5))); setTyped(null); } }} className="w-24" />
         </label>
         <span className={`pb-2 text-xs ${trials > MAX_TRIALS ? "text-danger" : "text-fg-muted"}`}>
-          {$t("workspace.evals-compare-panel.runs", { trials: String(trials) })}{trials > MAX_TRIALS ? $t("workspace.evals-compare-panel.atMost", { MAX_TRIALS: String(MAX_TRIALS) }) : ""}
+          {$t("workspace.evals-compare-panel.runs", { trials })}{trials > MAX_TRIALS ? $t("workspace.evals-compare-panel.atMost", { MAX_TRIALS: MAX_TRIALS }) : ""}
         </span>
         <button onClick={start} disabled={busy || trials > MAX_TRIALS || rows.some((r) => !r.model.trim())} className={buttonVariants({ variant: "primary", size: "md" })}>
           {busy ? $t("workspace.evals-compare-panel.comparing") : $t("workspace.evals-compare-panel.compare")}
@@ -239,7 +244,7 @@ export function ComparePanel({
       </>)}
       {busy && progress && (
         <p className="mt-2 text-xs text-fg-muted">
-          {$t("workspace.evals-compare-panel.ofRunsDoneThisTakesAs", { done: String(progress.done), total: String(progress.total) })}
+          {$t("workspace.evals-compare-panel.ofRunsDoneThisTakesAs", { done: progress.done, total: progress.total })}
         </p>
       )}
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
@@ -271,6 +276,8 @@ export function ComparePanel({
 }
 
 export function ComparisonTable({ workspace, tenant, result }: { workspace: string; tenant: string; result: EvalComparison }) {
+  const rate = useCreditsRate();
+  const cost = (n: number | null) => (n === null ? "—" : costAt(n, rate));
   const best = Math.max(...result.configs.map((c) => c.rate ?? -1));
   return (
     <div className="mt-3 overflow-x-auto">
@@ -296,14 +303,14 @@ export function ComparisonTable({ workspace, tenant, result }: { workspace: stri
               <td className="py-1.5 pe-3 font-mono text-fg">{c.label}</td>
               <td className="py-1.5 pe-3">
                 <Chip tone={c.rate !== null && c.rate === best ? "good" : "default"}>{pct(c.rate)}</Chip>{" "}
-                <span className="text-fg-muted">{c.passed}/{c.trials - c.notRun}{c.notRun ? $t("workspace.evals-compare-panel.notRun", { notRun: String(c.notRun) }) : ""}</span>
+                <span className="text-fg-muted">{digits(c.passed)}/{digits(c.trials - c.notRun)}{c.notRun ? $t("workspace.evals-compare-panel.notRun", { notRun: c.notRun }) : ""}</span>
               </td>
-              <td className="py-1.5 pe-3 tabular-nums">{usd(c.costUsd)}<EstimatedCost when={c.costEstimated} /></td>
-              <td className="py-1.5 pe-3 tabular-nums">{usd(c.avgCostUsd)}<EstimatedCost when={c.costEstimated && c.avgCostUsd !== null} /></td>
+              <td className="py-1.5 pe-3 tabular-nums">{cost(c.costUsd)}<EstimatedCost when={c.costEstimated} /></td>
+              <td className="py-1.5 pe-3 tabular-nums">{cost(c.avgCostUsd)}<EstimatedCost when={c.costEstimated && c.avgCostUsd !== null} /></td>
               <td className="py-1.5 pe-3 tabular-nums">{c.avgSecs === null ? "—" : `${c.avgSecs}s`}</td>
               {result.cases.map((row) => (
                 <td key={row.case} className={`py-1.5 pe-3 tabular-nums ${row.passed[i] < row.trials[i] ? "text-danger" : "text-fg-secondary"}`}>
-                  {row.passed[i]}/{row.trials[i]}
+                  {digits(row.passed[i])}/{digits(row.trials[i])}
                 </td>
               ))}
             </tr>
@@ -311,7 +318,7 @@ export function ComparisonTable({ workspace, tenant, result }: { workspace: stri
         </tbody>
       </table>
       <p className="mt-1 text-xs text-fg-muted">
-        {$t("workspace.evals-compare-panel.judge", { model: result.judge.model })}{result.judge.effort ? ` · ${result.judge.effort}` : ""}{" "}{$t("workspace.evals-compare-panel.spentOfCostIncludesTheJudges", { toFixed: result.spentUsd.toFixed(2), toFixed2: result.maxUsd.toFixed(2) })}
+        {$t("workspace.evals-compare-panel.judge", { model: result.judge.model })}{result.judge.effort ? ` · ${result.judge.effort}` : ""}{" "}{$t("workspace.evals-compare-panel.spentOfCostIncludesTheJudges", { spent: costAt(result.spentUsd, rate), limit: moneyAt(result.maxUsd, rate) })}
         {result.configs[0]?.runIds[0] && (
           <> · e.g. <Link href={runHref(workspace, result.configs[0].runIds[0], tenant)} className="text-link underline underline-offset-2">{$t("workspace.evals-compare-panel.aRun")}</Link></>
         )}

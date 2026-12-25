@@ -10,10 +10,11 @@
 // Pure, so tests/graph-stats.test.ts pins the rules; server/graph.ts
 // attaches the result to nodes by id.
 
+import { stepCostHere } from "./step-cost.ts";
 import { $t } from "@/i18n";
 import type { RunRecord, StepRecord } from "@/lib/store";
 import type { GNode } from "@/server/graph";
-import { usdDp } from "@/components/money";
+import { usdDp, costAt } from "@/components/money";
 
 export interface NodeStats {
   /** How the most recent run ended, as the runs page would show it — a
@@ -68,7 +69,7 @@ export function nodeStats(
       }
       if (inWindow) {
         cur.runs += 1;
-        cur.cost += steps.reduce((s, st) => s + (st.costUsd ?? 0), 0);
+        cur.cost += steps.reduce((s, st) => s + stepCostHere(st, run.id), 0);
         if (steps.some((st) => st.costEstimated)) cur.costEstimated = true;
       }
     };
@@ -111,19 +112,20 @@ export function attachStats(nodes: GNode[], stats: Record<string, NodeStats>): v
 export function fmtAgo(ms: number): string {
   if (ms < 60_000) return $t("components.graph-stats-model.justNow");
   const m = Math.floor(ms / 60_000);
-  if (m < 60) return $t("components.graph-stats-model.mAgo", { m: String(m) });
+  if (m < 60) return $t("components.graph-stats-model.mAgo", { m: m });
   const h = Math.floor(m / 60);
-  if (h < 48) return $t("components.graph-stats-model.hAgo", { h: String(h) });
-  return $t("components.graph-stats-model.dAgo", { v0: String(Math.floor(h / 24)) });
+  if (h < 48) return $t("components.graph-stats-model.hAgo", { h: h });
+  return $t("components.graph-stats-model.dAgo", { v0: Math.floor(h / 24) });
 }
 
-export function fmtCost(usd: number): string {
+export function fmtCost(usd: number, rate: number | null = null): string {
+  if (rate !== null) return costAt(usd, rate);
   if (usd === 0) return "$0";
   if (usd < 0.01) return "<$0.01";
   return usdDp(usd, 2);
 }
 
 /** The counter line under a dot: "12 runs · $3.21". */
-export function statsLine(s: NodeStats): string {
-  return $t("components.graph-stats-model.run", { runs: String(s.runs), v1: s.runs, v2: String(fmtCost(s.cost)) });
+export function statsLine(s: NodeStats, rate: number | null = null): string {
+  return $t("components.graph-stats-model.run", { runs: s.runs, v1: s.runs, v2: String(fmtCost(s.cost, rate)) });
 }

@@ -1,5 +1,5 @@
 import { GENERATE_TEMPLATES, generateName } from "@/lib/generate-input";
-import { $t, localizedList } from "@/i18n";
+import { $t, localizedList, figure } from "@/i18n";
 // The storage browser's rules, apart from React: what kind a file is, how
 // old, where it came from, whether it is shared, and what a search keeps.
 
@@ -115,16 +115,17 @@ export function fmtAge(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 45) return $t("components.file-browser-model.justNow");
   const m = Math.round(s / 60);
-  if (m < 60) return $t("components.file-browser-model.mAgo", { m: String(m) });
+  if (m < 60) return $t("components.file-browser-model.mAgo", { m });
   const h = Math.round(m / 60);
-  if (h < 36) return $t("components.file-browser-model.hAgo", { h: String(h) });
+  if (h < 36) return $t("components.file-browser-model.hAgo", { h });
   const d = Math.round(h / 24);
-  if (d < 14) return $t("components.file-browser-model.dAgo", { d: String(d) });
-  if (d < 60) return $t("components.file-browser-model.wAgo", { v0: String(Math.round(d / 7)) });
-  return $t("components.file-browser-model.moAgo", { v0: String(Math.round(d / 30)) });
+  if (d < 14) return $t("components.file-browser-model.dAgo", { d });
+  if (d < 60) return $t("components.file-browser-model.wAgo", { v0: Math.round(d / 7) });
+  return $t("components.file-browser-model.moAgo", { v0: Math.round(d / 30) });
 }
 
-export function fmtSize(n: number): string {
+export const fmtSize = (n: number): string => figure(fmtSizePlain(n));
+function fmtSizePlain(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -150,7 +151,7 @@ export function shareState(share: BrowserShare | null, now: number): { state: "p
   // 7-day link, not an 8-day one.
   const hours = Math.max(1, Math.round(ms / 3_600_000));
   const days = Math.round(ms / 86_400_000);
-  return { state: "shared", label: hours >= 36 ? $t("components.file-browser-model.sharedDLeft", { days: String(days) }) : $t("components.file-browser-model.sharedHLeft", { hours: String(hours) }), soon: hours < 24 };
+  return { state: "shared", label: hours >= 36 ? $t("components.file-browser-model.sharedDLeft", { days }) : $t("components.file-browser-model.sharedHLeft", { hours }), soon: hours < 24 };
 }
 
 export type BrowserFilter = "all" | "shared" | "image" | "video" | "pdf" | "doc";

@@ -10,7 +10,7 @@
 
 import { dashboardJson } from "@/components/dashboard-response";
 import { ROLE_LABEL, labelOf } from "@/components/value-labels";
-import { $el, $rich, $t, localized } from "@/i18n";
+import { $el, $rich, $t, localized, digits } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
@@ -277,7 +277,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
         <section className="space-y-3">
           <div className="flex items-end justify-between gap-2 px-1">
             <h2 className="text-base font-medium text-fg">{$t("settings.team.pendingInvites")}</h2>
-            <span className="text-sm tabular-nums text-fg-muted">{invites.length}</span>
+            <span className="text-sm tabular-nums text-fg-muted">{digits(invites.length)}</span>
           </div>
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
           <ul className="divide-y divide-line">
@@ -310,7 +310,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
       <section className="space-y-3">
       <div className="flex items-end justify-between gap-2 px-1">
         <h2 className="text-base font-medium text-fg">{$t("settings.team.members")}</h2>
-        <span className="text-sm tabular-nums text-fg-muted">{members.length}</span>
+        <span className="text-sm tabular-nums text-fg-muted">{digits(members.length)}</span>
       </div>
       <div className="overflow-hidden rounded-lg border border-line bg-surface">
         <ul className="divide-y divide-line">

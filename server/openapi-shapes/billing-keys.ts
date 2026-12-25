@@ -242,7 +242,7 @@ const CODING_PLANS: Record<string, Shape> = {
         plan: PLAN_NAME,
         resume: { type: "boolean", description: "only the live plan renews again (a stop or a change down taken off); never a purchase — 409 ended: true when there is none" } as Schema,
         period: str("the live plan's periodEnd as shown; 409 changed: true when it is no longer the live plan"),
-        maxUsd: { type: "number", description: "the price confirmed; 402 { needUsd, maxUsd } when the plan now costs more" } as Schema,
+        maxUsd: { type: "number", description: "the price confirmed; 402 { needUsd, maxUsd } when the plan now costs more; 402 { needUsd, balanceUsd } when the balance is short, with heldUsd, shortUsd (the top-up that makes it fit) and why (work, with freesBy; open; over) when work still running holds too much of it" } as Schema,
       },
       ["plan"],
     ),
@@ -254,12 +254,12 @@ const CODING_PLANS: Record<string, Shape> = {
   },
   "DELETE /v1/billing/coding-plan": { noBody: "stops the renewal; the plan runs to the end of its period", response: obj({ plan: nullable(CodingPlan) }) },
   "POST /v1/billing/partner/plans": {
-    body: obj({ organization: str("a sign-in email or the organization id"), plan: PLAN_NAME, maxUsd: { type: "number", description: "the most this purchase may charge, USD — the price the customer confirmed" } as Schema, newOnly: { type: "boolean", description: "default true: refuse when the organization already has a live plan" } as Schema }, ["organization", "plan", "maxUsd"]),
+    body: obj({ organization: str("a sign-in email or the organization id"), plan: PLAN_NAME, maxUsd: { type: "number", description: "the most this purchase may charge, USD — the price the customer confirmed; 402 { needUsd, balanceUsd } when the balance is short, with heldUsd, shortUsd (the top-up that makes it fit) and why (work, with freesBy; open; over) when work still running holds too much of it" } as Schema, newOnly: { type: "boolean", description: "default true: refuse when the organization already has a live plan" } as Schema }, ["organization", "plan", "maxUsd"]),
     response: obj({ organization: obj({ label: str() }), plan: CodingPlan, chargedUsd: num }),
   },
   "POST /v1/billing/partner/plans/offer": {
     body: obj({ organization: str("a sign-in email or the organization id") }, ["organization"]),
-    response: obj({ organization: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool, ultra: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }) }),
+    response: obj({ organization: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool, ultra: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "the credit to sell first, USD: what the price needs, and what work still running holds besides" } as Schema }),
   },
 };
 

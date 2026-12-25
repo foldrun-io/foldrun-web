@@ -27,6 +27,12 @@ export function workspaceCap(plan: { name?: string; workspaces?: number } | null
   return cap === undefined || !Number.isFinite(cap) || cap <= 0 ? null : cap;
 }
 
+/** The refusal in words: an organization on no plan is not told of one. */
+export const capSaid = (cap: number, plan?: string): string => {
+  const projects = `${cap} project${cap === 1 ? "" : "s"}`;
+  return plan ? `this plan includes ${projects} — delete one or upgrade` : `your organization may have ${projects} — delete one to make room`;
+};
+
 /** The 402 message when making `name` would go past the plan's workspace
  *  count, or null when it may be made (or already exists). */
 export async function workspaceCapRefusal(tenant: string, name: string): Promise<string | null> {
@@ -39,11 +45,12 @@ export async function workspaceCapRefusal(tenant: string, name: string): Promise
   // capped every unlimited plan at the install-wide default (14 Nov 2026:
   // cloudhost on Pro refused a 4th workspace). The default stays for an
   // account with no plan, or with operator levers but no plan name.
-  const cap = workspaceCap(await billing().plan(tenant), Number(settingText("FOLDRUN_PLAN_WORKSPACES")));
+  const plan = await billing().plan(tenant);
+  const cap = workspaceCap(plan, Number(settingText("FOLDRUN_PLAN_WORKSPACES")));
   if (cap === null) return null;
   const existing = await projectNames(tenant);
   if (existing.has(name) || existing.size < cap) return null;
-  return `this plan includes ${cap} project${cap === 1 ? "" : "s"} — delete one or upgrade`;
+  return capSaid(cap, plan?.name);
 }
 
 /**
@@ -78,11 +85,12 @@ export async function withProjectLock<T>(tenant: string, fn: (room: { names: Set
     const limits = hosted ? await enforcedLimits(tenant, { fresh: true }) : null;
     const names = await projectNames(tenant);
     const legacy = hosted && !limits && !await limitsSwitchedOn(tenant);
-    const cap = legacy ? workspaceCap(await billing().plan(tenant), Number(settingText("FOLDRUN_PLAN_WORKSPACES"))) : null;
+    const plan = legacy ? await billing().plan(tenant) : null;
+    const cap = legacy ? workspaceCap(plan, Number(settingText("FOLDRUN_PLAN_WORKSPACES"))) : null;
     return fn({ names, assertRoom: () => {
       if (limits && !countHasRoom(allowedOf(limits, "projects"), names.size)) throw new PlanLimitRefused(limits, "projects", null, { needed: names.size + 1 });
       if (cap !== null && names.size >= cap) {
-        throw Object.assign(new Error(`this plan includes ${cap} project${cap === 1 ? "" : "s"} — delete one or upgrade`), { status: 402, code: "plan_limit" });
+        throw Object.assign(new Error(capSaid(cap, plan?.name)), { status: 402, code: "plan_limit" });
       }
     } });
   };

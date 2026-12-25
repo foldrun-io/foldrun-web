@@ -136,7 +136,7 @@ const deleteWhy = (rel: string): string | null => {
 // Folder units the server knows how to delete whole.
 const deletableFolder = (id: string) =>
   /^agents\/[a-z0-9-]+$/.test(id) ||
-  /^(skills|tools)\/[a-z0-9-]+$/.test(id) ||
+  /^(skills|tools|hooks)\/[a-z0-9-]+$/.test(id) ||
   /^agents\/[a-z0-9-]+\/skills\/[a-z0-9-]+$/.test(id);
 
 type Draft = { parent: string; kind: "file" | "folder" } | null;

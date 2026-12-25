@@ -88,6 +88,11 @@ function Table({ rows, k }: { rows: string[][]; k: string }) {
   );
 }
 
+const LIST_ITEM = /^\s*([-*+]|\d+\.)\s+/;
+/** A line that starts a block of its own, so it is not a list item running on. */
+const startsBlock = (line: string, next: string | undefined): boolean =>
+  /^\s*(```|#{1,6}\s|>)/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line) || (line.includes("|") && /^\s*\|?[\s:-]+\|[\s:|-]*$/.test(next ?? ""));
+
 const cells = (line: string) =>
   line.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
@@ -208,21 +213,39 @@ export function Markdown({
       continue;
     }
 
-    // list, bulleted or numbered
-    if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
-      const items: string[] = [];
+    // list, bulleted or numbered. An item runs on over the lines under it
+    // (CommonMark: a line that starts no block of its own, or, after a blank
+    // line, an indented one) and the list runs on over a blank line.
+    if (LIST_ITEM.test(line)) {
+      const items: string[][] = [];
       const ordered = /^\s*\d+\./.test(line);
-      while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) {
-        items.push(lines[i++].replace(/^\s*([-*+]|\d+\.)\s+/, ""));
+      const first = Number(/^\s*(\d+)\./.exec(line)?.[1] ?? 1);
+      while (i < lines.length) {
+        const at = lines[i];
+        if (LIST_ITEM.test(at)) {
+          if (items.length && !/^\s/.test(at) && /^\d+\./.test(at) !== ordered) break;
+          items.push([at.replace(LIST_ITEM, "")]);
+        } else if (at.trim() === "") {
+          const next = lines[i + 1] ?? "";
+          const more = LIST_ITEM.test(next) ? /^\s/.test(next) || /^\d+\./.test(next) === ordered : /^\s{2,}\S/.test(next) && !startsBlock(next, lines[i + 2]);
+          if (!more) break;
+          if (!LIST_ITEM.test(next)) items.at(-1)!.push("");
+        } else if (startsBlock(at, lines[i + 1])) break;
+        else {
+          const said = items.at(-1)!;
+          said[said.length - 1] = `${said.at(-1)} ${at.trim()}`.trim();
+        }
+        i++;
       }
       const List = ordered ? "ol" : "ul";
       blocks.push(
         <List
           key={blocks.length}
+          {...(ordered && first !== 1 ? { start: first } : {})}
           className={`my-1.5 space-y-0.5 ps-5 ${ordered ? "list-decimal" : "list-disc"}`}
         >
-          {items.map((item, n) => (
-            <li key={n}>{inline(item, `l${blocks.length}-${n}`)}</li>
+          {items.map((said, n) => (
+            <li key={n}>{said.length === 1 ? inline(said[0], `l${blocks.length}-${n}`) : said.map((p, m) => <p key={m} className={m ? "mt-1" : undefined}>{inline(p, `l${blocks.length}-${n}-${m}`)}</p>)}</li>
           ))}
         </List>,
       );

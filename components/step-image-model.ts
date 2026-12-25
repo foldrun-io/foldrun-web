@@ -50,7 +50,7 @@ export function stepHeld(step: Pick<StepRecord, "reserved" | "compute" | "resour
   const throttled = step.actual?.throttledSecs;
   const title = [
     $t("components.step-image-model.heldCompute", { compute: label }),
-    r.diskGiB === undefined ? null : $t("components.step-image-model.heldDisk", { disk: String(r.diskGiB) }),
+    r.diskGiB === undefined ? null : $t("components.step-image-model.heldDisk", { disk: r.diskGiB }),
     asked ? $t("components.step-image-model.configuredCompute", { compute: asked }) : null,
     typeof throttled === "number" && throttled > 0 ? $t("components.step-image-model.theCpuCapHeldItBack", { v0: String(throttled.toFixed(1)) }) : null,
   ].filter(Boolean).join("\n");

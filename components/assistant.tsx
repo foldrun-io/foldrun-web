@@ -14,6 +14,7 @@
 // Opened by the button at the bottom right, or by any control that
 // dispatches `foldrun:assistant` with an optional `{ prompt }` to start from.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { localizedModel } from "@/components/model-key-status";
 import { projectResponseNames } from "@/server/project-response-names";
 import { dashboardJson } from "@/components/dashboard-response";
@@ -128,15 +129,21 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   const busy = useRef(false);
   const [pending, setPending] = useState<{ ws: string; seed: Seed | null } | null>(null);
   const [starter, setStarter] = useState<StarterIn | null>(null);
+  // The name typed in the New project dialog, for as long as its form is open.
+  const [starterProject, setStarterProject] = useState<string | undefined>(undefined);
+  const chooseStarter = useCallback((form: StarterIn | null, project?: string) => {
+    setStarter(form);
+    setStarterProject(project);
+  }, []);
 
   useEffect(() => {
     // An open panel takes the prompt itself (AssistantPanel's own listener),
     // unless the event names another workspace: then the panel for that one
     // mounts, and the prompt goes to it as its seed.
     const onOpen = (e: Event) => {
-      const { prompt, workspace: ws, starter: form, send = false } = (e as CustomEvent<AssistantAsk>).detail ?? {};
+      const { prompt, workspace: ws, starter: form, project, send = false } = (e as CustomEvent<AssistantAsk>).detail ?? {};
       const next = prompt ? { text: prompt, send } : null;
-      setStarter(form ?? null);
+      chooseStarter(form ?? null, project);
       const moving = Boolean(ws && ws !== current.current);
       if (isOpen.current && moving && busy.current) {
         setPending({ ws: ws!, seed: next });
@@ -152,7 +159,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     };
     window.addEventListener(ASSISTANT_EVENT, onOpen);
     return () => window.removeEventListener(ASSISTANT_EVENT, onOpen);
-  }, []);
+  }, [chooseStarter]);
 
   /** The panel's reply finished: make the move it was holding back. */
   const onBusy = (b: boolean) => {
@@ -199,10 +206,21 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     current.current = workspace;
   }, [workspace]);
 
+  // With no project there is no AssistantPanel, whose own Escape closes it.
+  const bare = open && !(workspace && workspaces);
+  useEffect(() => {
+    if (!bare) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bare]);
+
   const router = useRouter();
   /** A workspace the panel just created: list it, work in it, go there. */
   const created = (ws: string) => {
-    setStarter(null);
+    chooseStarter(null);
     setWorkspaces((list) => [...new Set([...(list ?? []), ws])].sort());
     pick(ws);
     router.push(`/dashboard/${encodeURIComponent(ws)}`);
@@ -224,7 +242,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
         // (why it is off) while the button is disabled. On a phone it sat
         // over page buttons; there it is in the bottom bar (PhoneBar).
         <Tooltip label={mayWrite ? $t("components.assistant.askHowFoldrunWorksOrHave") : needs("project:write")}>
-          <span className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
+          <span data-pinned-end className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
             <button
               type="button"
               disabled={!mayWrite}
@@ -249,18 +267,19 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             seed={seed}
             onSeedUsed={() => setSeed(null)}
             starter={starter}
-            onStarter={setStarter}
+            starterProject={starterProject}
+            onStarter={chooseStarter}
             onBusy={onBusy}
             queued={pending ? $t("components.assistant.doctorInOpensWhenThisReply", { ws: String(pending.ws) }) : null}
             onClose={() => {
               // Closing drops a held move: it was asked of this panel.
               setPending(null);
-              setStarter(null);
+              chooseStarter(null);
               setOpen(false);
             }}
           />
         ) : (
-          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
+          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <h2 className="text-sm font-semibold text-fg">{$t("components.assistant.assistant")}</h2>
               <button type="button" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "ms-auto")}>
@@ -270,7 +289,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             {workspaces && !listError ? (
               <div className="space-y-4 overflow-y-auto px-4 py-3 text-sm text-fg-secondary">
                 {starter ? (
-                  <NewsStarter tenant={tenant} into={null} create={createWorkspace} onCancel={() => setStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
+                  <NewsStarter key={starterProject} tenant={tenant} into={null} project={starterProject} create={createWorkspace} onCancel={() => chooseStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
                 ) : seed?.send ? (
                   <FirstProject key={seed.text} tenant={tenant} text={seed.text} onCreated={created} />
                 ) : (
@@ -279,7 +298,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
                       <p>{$t("components.assistant.theAssistantWorksInsideAWorkspace")}</p>
                       <CreateWorkspace tenant={tenant} onCreated={created} />
                     </div>
-                    <StarterOffer onOpen={() => setStarter("new")} />
+                    <StarterOffer onOpen={() => chooseStarter("new")} />
                   </>
                 )}
               </div>
@@ -359,6 +378,7 @@ function AssistantPanel({
   seed,
   onSeedUsed,
   starter,
+  starterProject,
   onStarter,
   onBusy,
   queued,
@@ -373,6 +393,7 @@ function AssistantPanel({
   onSeedUsed: () => void;
   /** The News to Telegram form is up, for this project or a new one. */
   starter: StarterIn | null;
+  starterProject: string | undefined;
   onStarter: (starter: StarterIn | null) => void;
   /** Told when a reply starts and ends, so a move to another workspace
    *  can wait for it. */
@@ -381,6 +402,7 @@ function AssistantPanel({
   queued?: string | null;
   onClose: () => void;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const pathname = usePathname();
   const key = storageKey(tenant, workspace);
@@ -558,7 +580,7 @@ function AssistantPanel({
         else if (e.event === "done") {
           finished = true;
           const r = projectResponseNames("POST", `/v1/projects/${encodeURIComponent(workspace)}/assistant`, e.reply, true) as AssistantReply;
-          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r) }]);
+          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r, rate) }]);
           setFiles(r.files);
           setIssues(r.issues);
           setSetup(setupItems(r.setup));
@@ -567,7 +589,7 @@ function AssistantPanel({
         }
       }
     }
-  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, setup, workspace]);
+  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, rate, setup, workspace]);
 
   useEffect(() => {
     latestSend.current = send;
@@ -664,7 +686,7 @@ function AssistantPanel({
         setSaveError(c.error ?? $t("components.assistant.couldNotOpenIt", { status: String(res.status) }));
         return;
       }
-      const chat = { messages: (c.messages ?? []).map(chatFromStored), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
+      const chat = { messages: (c.messages ?? []).map((m) => chatFromStored(m, rate)), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
       if (c.workspace !== workspace) {
         try {
           sessionStorage.setItem(storageKey(tenant, c.workspace), JSON.stringify(chat));
@@ -714,7 +736,7 @@ function AssistantPanel({
       role="dialog"
       aria-label={$t("components.assistant.assistant")}
       onClick={(e) => !busy && leaveOnPhone(e, onClose)}
-      className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
+      data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
     >
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0">
@@ -761,7 +783,7 @@ function AssistantPanel({
 
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {starter && !showHistory && (
-          <NewsStarter key={starter} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
+          <NewsStarter key={`${starter}/${starterProject ?? ""}`} project={starterProject} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
         )}
         {showHistory && <History headers={headers} current={conversation} onOpen={(id) => void openStored(id)} />}
         {chat && !messages.length && !busy && <Welcome onPick={(t) => setInput(t)} onStarter={() => onStarter("here")} />}
@@ -789,7 +811,7 @@ function AssistantPanel({
                   onClick={() => void save(files)}
                   className={cn(buttonVariants({ variant: "primary", size: "xs" }), "ms-auto")}
                 >
-                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: String(files.length) })}
+                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: files.length })}
                 </button>
               )}
             </div>
@@ -941,7 +963,7 @@ function History({ headers, current, onOpen }: { headers: Record<string, string>
                     <span className="block truncate text-sm text-fg">{c.title}</span>
                     <span className="block text-[11px] text-fg-muted">
                       {$rich("components.assistant.message2", { workspace: c.workspace, span: (chunks) => <span className="font-mono">{chunks}</span>, messages: c.messages })}
-                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: String(c.unsaved), v1: c.unsaved }) : ""}
+                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: c.unsaved, v1: c.unsaved }) : ""}
                     </span>
                   </button>
                   <button

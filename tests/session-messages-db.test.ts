@@ -30,6 +30,12 @@ for (const ws of ["desk", "other"]) {
   fs.writeFileSync(path.join(d, "agents", "coder", "agent.md"), "---\nname: coder\n---\nYou code.\n");
 }
 
+/** Ids that are return addresses of outside agents: known here because they have sent something (elsewhere than the tests read). */
+async function known(...ids: string[]) {
+  const { sendSessionMessage } = await import("@/platform/session-messages");
+  for (const fromContext of ids) await sendSessionMessage({ tenant: TENANT, workspace: "desk", context: "known-sink", sender: "key:k", senderName: "k", fromContext, text: "here" });
+}
+
 test("send, read, include in one turn only; all or none; who may", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
@@ -48,6 +54,8 @@ test("send, read, include in one turn only; all or none; who may", opts, async (
   const M = (ctx: string, q = "") => `/v1/projects/desk/sessions/${ctx}/messages${q}`;
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const rp = { params: Promise.resolve({ workspace: "desk", agent: "coder" }) };
+
+  await known("code-b", "code-z");
 
   // Who may send and read.
   assert.equal((await messages.POST(req("POST", viewer, M("code-b"), { text: "hi" }), mp("code-b"))).status, 403, "a viewer may not send");
@@ -125,6 +133,7 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const T = (ctx: string) => `/v1/projects/desk/sessions/${ctx}/messages/take`;
 
+  await known("code-tk");
   const one = (await (await messages.POST(req("POST", editor, `/v1/projects/desk/sessions/code-tk/messages`, { text: "one" }), mp("code-tk"))).json()).message;
   assert.equal((await take.POST(req("POST", viewer, T("code-tk"), { ids: [one.id] }), mp("code-tk"))).status, 403, "a viewer includes nothing in a turn");
   assert.equal((await take.POST(req("POST", editor, T("code-tk"), { ids: [] }), mp("code-tk"))).status, 400);
@@ -163,6 +172,29 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   assert.deepEqual(await (await conv.PATCH(req("PATCH", editor, P, { name: null }), mp("code-tk"))).json(), { context: "code-tk", name: null });
 });
 
+test("an id nobody registered: 404 for a sender until someone who may start runs reads its inbox, then a message to it waits there (FOL-611)", opts, async () => {
+  const { migrate } = await import("@/platform/db.ts");
+  await migrate();
+  const { NextRequest } = await import("next/server");
+  const { createApiKey } = await import("../server/auth.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
+  const editor = (await createApiKey(TENANT, "ed-read", "ana@acme.test", undefined, "editor")).key;
+  const viewer = (await createApiKey(TENANT, "vi-read", "ana@acme.test", undefined, "viewer")).key;
+  const ask = (key: string, method: "GET" | "POST", context: string, q = "") =>
+    messages[method](new NextRequest(`https://app.example.test/v1/projects/desk/sessions/${context}/messages${q}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify({ text: "hi" }) } : {}) }), { params: Promise.resolve({ workspace: "desk", context }) });
+  const unknown = await ask(editor, "POST", "code-old-cli");
+  assert.equal(unknown.status, 404);
+  assert.equal((await unknown.json()).code, "session_unknown");
+  assert.equal((await ask(viewer, "GET", "code-old-cli", "?waiting=1")).status, 200);
+  assert.equal((await ask(editor, "GET", "code-old-cli", "?sent=1")).status, 200);
+  assert.equal((await ask(editor, "POST", "code-old-cli")).status, 404, "a viewer takes no messages, and what it sent is not its inbox");
+  assert.equal((await ask(editor, "GET", "code-old-cli", "?waiting=1")).status, 200);
+  const sent = await ask(editor, "POST", "code-old-cli");
+  assert.equal(sent.status, 201);
+  const { delivery } = await sent.json();
+  assert.deepEqual([delivery.state, delivery.for], ["waiting", null]);
+});
+
 test("the thread between two conversations, both ways, and what one sent (FOL-307)", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
@@ -177,6 +209,7 @@ test("the thread between two conversations, both ways, and what one sent (FOL-30
   const M = (ctx: string, q = "") => `/v1/projects/desk/sessions/${ctx}/messages${q}`;
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const send = async (to: string, from: string, text: string) => (await (await messages.POST(req("POST", editor, M(to), { text, from }), mp(to))).json()).message;
+  await known("t307-x", "t307-y", "t307-z");
   const a = await send("t307-y", "t307-x", "x asks y");
   const b = await send("t307-x", "t307-y", "y answers x");
   await send("t307-z", "t307-x", "x tells z");
@@ -185,7 +218,7 @@ test("the thread between two conversations, both ways, and what one sent (FOL-30
   assert.deepEqual(thread.messages.map((m: any) => [m.id, m.direction]), [[a.id, "out"], [b.id, "in"]]);
   const sent = await (await messages.GET(req("GET", viewer, M("t307-x", "?sent=1")), mp("t307-x"))).json();
   assert.equal(sent.sent, true);
-  assert.deepEqual(sent.messages.map((m: any) => m.context), ["t307-y", "t307-z"]);
+  assert.deepEqual(sent.messages.map((m: any) => m.context).filter((x: string) => x !== "known-sink"), ["t307-y", "t307-z"]);
   assert.equal((await messages.GET(req("GET", viewer, M("t307-x", "?with=t307-x")), mp("t307-x"))).status, 400, "not with itself");
   assert.equal((await messages.GET(req("GET", viewer, M("t307-x", "?with=bad id")), mp("t307-x"))).status, 400);
   assert.equal((await messages.GET(req("GET", elsewhere, M("t307-x", "?with=t307-y")), mp("t307-x"))).status, 403, "another project's key reads nothing here");
@@ -213,6 +246,7 @@ test("a session with an owner is spoken as by its owner only; a service key regi
   await registerSession({ tenant: TENANT, workspace: "desk", context: "code-owned", owner: "someone-else" });
   const refused = await messages.POST(req("POST", "/v1/projects/desk/sessions/code-t/messages", { text: "x", from: "code-owned" }), ctx("code-t"));
   assert.equal(refused.status, 403, "another person's session cannot be spoken as");
+  await known("code-t");
   const legacy = await messages.POST(req("POST", "/v1/projects/desk/sessions/code-t/messages", { text: "x", from: "code-legacy" }), ctx("code-t"));
   assert.equal(legacy.status, 201, "an unregistered id keeps working");
   assert.equal((await legacy.json()).message.fromPlace, "local");
