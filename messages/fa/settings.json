@@ -700,6 +700,7 @@
     "walletOnlyTopUp": "از اعتبار خریداری‌شده پرداخت می‌شود، نه از پلن: برای استفاده <link>اعتبار افزایش دهید</link>.",
     "pickAPlan": "در بخش <link>مالی</link> اعتبار اضافه کنید.",
     "overPrompt": "پرامپت بیش از {tokens} توکن: ورودی {input}، خروجی {output}",
+    "provisionalPrice": "مدل تازه است و قیمتش هنوز ممکن است تغییر کند.",
     "filterModels": "فیلتر مدل‌ها",
     "noMatchingModels": "مدلی با این مشخصات پیدا نشد.",
     "providerRates": "تعرفه‌های ارائه‌دهنده"
