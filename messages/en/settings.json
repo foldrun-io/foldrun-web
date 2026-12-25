@@ -700,6 +700,7 @@
     "walletOnlyTopUp": "Paid from wallet top-ups, never from a plan: <link>top up</link> to use it.",
     "pickAPlan": "Add credits in <link>Billing</link>.",
     "overPrompt": "a prompt over {tokens} tokens: {input} in, {output} out",
+    "provisionalPrice": "New model. Its price may still change.",
     "filterModels": "Filter models",
     "noMatchingModels": "No matching models.",
     "providerRates": "Provider rates"

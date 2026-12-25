@@ -297,6 +297,7 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
                     {m.aliases?.length ? <span className="block text-xs text-fg-subtle">{m.aliases.join(" · ")}</span> : null}
                     {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
                     <FastPrice rates={fastRates.get(m.id)} />
+                    {m.provisional && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.provisionalPrice")}</span>}
                   </td>
                   <td className="py-1 pe-3">
                     {m.providerTitle}
