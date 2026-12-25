@@ -14,6 +14,8 @@ import { WithEmails } from "@/components/email";
 import { SharedAgentComposer } from "@/components/shared-agent-composer";
 import { RUN_STATUS_LABEL } from "@/components/value-labels";
 import { HUE_TEXT, toolLabel } from "@/components/tool-title";
+import { sendWrite } from "@/components/send-write";
+import { Toast } from "@foldrun/ui/react/toast";
 import type { SharedAgentView } from "@/server/shared-agent";
 import type { LiveLine } from "@/server/shared-live";
 
@@ -71,6 +73,7 @@ function TurnItem({ t, running, shownLines }: { t: TurnView; running: string | n
 }
 
 export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: { workspace: string; tenant: string; initial: SharedAgentView; editor: boolean; admin: boolean }) {
+  const [takeBackError, setTakeBackError] = useState<string | null>(null);
   const [view, setView] = useState<SharedAgentView>(initial);
   const [lines, setLines] = useState<LiveLine[]>([]);
   const base = `/v1/projects/${encodeURIComponent(workspace)}/shared-agent`;
@@ -145,15 +148,17 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
   ].sort((a, b) => ("turn" in a ? a.turn.at : a.join.at).localeCompare("turn" in b ? b.turn.at : b.join.at));
 
   const takeBack = async (turn: string) => {
-    await fetch(`${base}/stop`, {
+    const failed = await sendWrite(`${base}/stop`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": crypto.randomUUID() },
       body: JSON.stringify({ turn }),
-    }).catch(() => {});
+    });
+    setTakeBackError(failed && $t("components.shared-agent-live.couldNotTakeBack", { reason: failed }));
   };
 
   return (
     <div>
+      {takeBackError && <Toast ms={8000} onDone={() => setTakeBackError(null)}>{takeBackError}</Toast>}
       {view.busy && (
         <p className="mb-3 text-sm">
           {$rich("components.shared-agent-live.busy", { who: $el(<WithEmails text={view.busy.by} />) })} <LocalTime iso={view.busy.since} options={WHEN} />

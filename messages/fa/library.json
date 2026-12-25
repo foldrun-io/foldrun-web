@@ -31,6 +31,7 @@
     "where": "محل"
   },
   "gallery-drift": {
+    "couldNotUpdate": "{name} به‌روز نشد: {reason}",
     "galleryCurrent": "گالری · به‌روز",
     "galleryDiffers": "گالری · متفاوت",
     "installedFromTheGalleryAndIdentical": "از گالری نصب شده و با نسخه‌ای که پلتفرم اکنون ارائه می‌کند یکی است",
@@ -40,6 +41,7 @@
     "updating": "در حال به‌روزرسانی…"
   },
   "manage": {
+    "couldNotDelete": "{name} حذف نشد: {reason}",
     "delete": "حذف",
     "delete2": "حذف {name}",
     "deleteFromTheLibrary": "{name} از کتابخانه حذف شود؟"

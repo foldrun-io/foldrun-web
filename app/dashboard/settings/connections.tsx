@@ -743,13 +743,19 @@ export function Connections({
     )
       return;
     setNotice(null);
+    setError(null);
     const res = await fetch("/v1/secrets", {
       method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ project: row.scope === "account" ? undefined : workspace, name: row.name }),
-    });
+    }).catch(() => null);
+    const answer = ((await res?.json().catch(() => null)) ?? {}) as { error?: string; revoked?: { skipped?: string; revoked: string[]; error?: string } };
+    if (!res?.ok) {
+      setError($t("settings.connections.couldNotDelete", { name: String(row.name), reason: answer.error ?? (res ? $t("components.send-write.refused", { status: res.status }) : $t("components.send-write.unreachable")) }));
+      return;
+    }
     // Revoked after the delete (RFC 7009): a failure is said, not hidden —
     // the grant may still be live at the provider until revoked there.
-    const r = ((await res.json().catch(() => ({}))) as { revoked?: { skipped?: string; revoked: string[]; error?: string } }).revoked;
+    const r = answer.revoked;
     if (r?.error) setNotice($t("settings.connections.isDeletedButRevokeTheApp", { name: String(row.name), error: String(r.error) }));
     else if (r?.revoked.length) setNotice($t("settings.connections.isDeletedAndItsGrantRevoked", { name: String(row.name) }));
     else if (r?.skipped === "shared-grant") setNotice($t("settings.connections.isDeletedItsGrantWasNot", { name: String(row.name) }));

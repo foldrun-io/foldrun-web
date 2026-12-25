@@ -389,7 +389,8 @@
     "providerPreset": "ارائه‌دهنده",
     "customProvider": "OAuth 2.0 سفارشی",
     "providerDocs": "راه‌اندازی OAuth برای {name}",
-    "aCredentialAgentsUseByNameText": "اعتبارنامه‌هایی را مدیریت کنید که عامل‌ها و ابزارها برای ورود به سرویس‌ها به کار می‌برند."
+    "aCredentialAgentsUseByNameText": "اعتبارنامه‌هایی را مدیریت کنید که عامل‌ها و ابزارها برای ورود به سرویس‌ها به کار می‌برند.",
+    "couldNotDelete": "{name} حذف نشد: {reason}"
   },
   "customers": {
     "anAdminWithEveryWorkspaceChanges": "ادمینی که به هر {@workspace.one} دسترسی دارد این‌ها را تغییر می‌دهد.",

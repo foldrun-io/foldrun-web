@@ -31,6 +31,7 @@
     "where": "Where"
   },
   "gallery-drift": {
+    "couldNotUpdate": "{name} was not updated: {reason}",
     "galleryCurrent": "gallery · current",
     "galleryDiffers": "gallery · differs",
     "installedFromTheGalleryAndIdentical": "Installed from the gallery, and identical to the version the platform ships now",
@@ -40,6 +41,7 @@
     "updating": "updating…"
   },
   "manage": {
+    "couldNotDelete": "{name} was not deleted: {reason}",
     "delete": "Delete",
     "delete2": "Delete {name}",
     "deleteFromTheLibrary": "Delete {name} from the library?"

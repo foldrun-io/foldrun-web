@@ -1000,7 +1000,9 @@
     "someoneElseMustApprove": "این اجرا را شما شروع کرده‌اید، پس فرد دیگری باید آن را تأیید کند. رد کردن آن همچنان با شماست.",
     "waitingForApprovalBeforeThisStep": "پیش از اجرای این ایجنت منتظر تأیید است.",
     "whyYouReject": "اختیاری: اگر رد می‌کنید، دلیل آن",
-    "review": "بازبینی"
+    "review": "بازبینی",
+    "couldNotStop": "متوقف نشد: {reason}",
+    "couldNotDelete": "حذف نشد: {reason}"
   },
   "observe-page": {
     "30Days": "۳۰ روز",

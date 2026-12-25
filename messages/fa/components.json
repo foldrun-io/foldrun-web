@@ -2295,7 +2295,8 @@
     "waitsFor": "در صف نوبت <who></who>",
     "takeBack": "پس گرفتن",
     "toolFailed": "{title} ناموفق بود",
-    "joined": "<who></who> پیوست"
+    "joined": "<who></who> پیوست",
+    "couldNotTakeBack": "پس گرفته نشد: {reason}"
   },
   "builtin-tools": {
     "title": "داخلی",
@@ -2674,5 +2675,9 @@
   "project-description": {
     "blank": "{@workspace.one} تازه: یک ایجنت بسازید یا از {@workspace.one} دیگری وارد کنید، سپس یک فلو بنویسید.",
     "starter": "{@workspace.one} نمونه: ایجنت‌ها را ویرایش کنید، سپس فلو را اجرا کنید."
+  },
+  "send-write": {
+    "refused": "سرور آن را نپذیرفت ({status})",
+    "unreachable": "دسترسی به سرور ممکن نشد؛ دوباره امتحان کنید"
   }
 }

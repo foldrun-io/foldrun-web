@@ -2295,7 +2295,8 @@
     "waitsFor": "waits for <who></who>'s turn",
     "takeBack": "Take back",
     "toolFailed": "{title} failed",
-    "joined": "<who></who> joined"
+    "joined": "<who></who> joined",
+    "couldNotTakeBack": "Not taken back: {reason}"
   },
   "builtin-tools": {
     "title": "Built in",
@@ -2674,5 +2675,9 @@
   "project-description": {
     "blank": "A new project — add an agent or import one from another project, then write a flow.",
     "starter": "A starter project — edit the agents, then run the flow."
+  },
+  "send-write": {
+    "refused": "the server refused it ({status})",
+    "unreachable": "the server could not be reached; try again"
   }
 }
