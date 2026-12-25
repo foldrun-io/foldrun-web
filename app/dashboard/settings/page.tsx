@@ -544,7 +544,7 @@ async function ApiTab({
   if (part === "apps" || part === "mcp") {
     // Connected apps holds MCP setup too (owner, 10 Dec 2026): connect an AI
     // app, then see and revoke it, on one page.
-    const mcpOrigin = (await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall")) : origin;
+    const mcpOrigin = ((await requestBrand()) === "cloudagent" ? cloudagentOrigin() : null) ?? installOrigin() ?? $t("settings.page.httpsThisInstall");
     // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
     const seesAllConnections = role === null || can(role, "keys:manage");
     // Their own by user id, never by address (FOL-682): an address can move.
@@ -588,10 +588,10 @@ async function ApiTab({
 export ${w.env}_URL=${origin}
 
 # deploy a folder of markdown — checked before it goes live
-${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL" --token "$${w.env}_TOKEN"`}
+${w.cli} deploy ./my-project --to my-project${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL" --token "$${w.env}_TOKEN"`}
 
 # call an agent and wait for the answer
-curl -X POST "$${w.env}_URL/v1/projects/my-workspace/agents/writer/run?wait=true" \\
+curl -X POST "$${w.env}_URL/v1/projects/my-project/agents/writer/run?wait=true" \\
   -H "Authorization: Bearer $${w.env}_TOKEN" \\
   -d '{"task":"draft a reply"}'`}
           </pre>

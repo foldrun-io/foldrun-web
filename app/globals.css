@@ -105,6 +105,20 @@ html[lang="fa"] * {
   }
 }
 
+/* A tab bar scrolls sideways when it must and never up: the chosen tab's line
+   hangs one pixel under the bar, which on Windows drew a scrollbar beside it. */
+nav.overflow-x-auto,
+[role="tablist"].overflow-x-auto {
+  overflow-y: hidden;
+}
+
+/* An open dialog or menu takes the page's scrollbar away and gives the page
+   that much margin; what is pinned to the window's edge needs the same, or it
+   jumps by a scrollbar's width. Right to left, the pinned edge is the other. */
+html:not([dir="rtl"]) body[data-scroll-locked] [data-pinned-end] {
+  margin-right: var(--removed-body-scroll-bar-size, 0px);
+}
+
 /* A canvas places its nodes by pixel from the left; the words inside a node
    still read in their own direction. */
 [dir="rtl"] .react-flow {

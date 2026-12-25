@@ -637,6 +637,31 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     };
   };
 
+  // Dropped on a card itself: the two run together, or the page says why not.
+  const cardDropProps = (index: number, column: number) => {
+    if (dragging == null || dragging === index) return {};
+    const key = `card:${index}`;
+    return {
+      onDragOver: (e: DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (over !== key) setOver(key);
+      },
+      onDragLeave: (e: DragEvent) => {
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOver((x) => (x === key ? null : x));
+      },
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        const o = optionFor({ kind: "column", column });
+        setDragging(null);
+        setOver(null);
+        // No option for its own group: they run together already.
+        if (o) void doMove(dragging, o);
+        else say($t("components.flow-spine-model.alreadyThere"));
+      },
+    };
+  };
+
   // --- pieces ---
   const inspectedCard = inspected != null ? (spine.flatMap((g) => g.cards).find((c) => c.index === inspected) ?? null) : null;
   const inspectedGroup = inspected != null ? groupIndexOf(spine, inspected) : -1;
@@ -718,6 +743,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
             <article
               data-card={c.index}
               tabIndex={-1}
+              {...cardDropProps(c.index, g.n - 1)}
               aria-current={selected ? "true" : undefined}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, a, [role=menu]")) return;
@@ -728,6 +754,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
                 selected ? "border-accent ring-2 ring-accent" : "border-line hover:border-line-strong",
                 c.missing && "border-dashed",
                 dragging === c.index && "opacity-50",
+                over === `card:${c.index}` && "border-accent bg-accent-soft",
               )}
             >
               {c.gates.length > 0 && (

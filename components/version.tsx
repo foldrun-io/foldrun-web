@@ -91,6 +91,7 @@ export function UpdateToast({ pollMs = POLL_MS }: { pollMs?: number }) {
   return (
     <div
       role="status"
+      data-pinned-end
       className="fixed bottom-4 end-4 z-50 flex max-w-sm items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-fg-secondary shadow-lg"
     >
       <span>

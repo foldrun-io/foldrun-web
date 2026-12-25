@@ -231,7 +231,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
         // (why it is off) while the button is disabled. On a phone it sat
         // over page buttons; there it is in the bottom bar (PhoneBar).
         <Tooltip label={mayWrite ? $t("components.assistant.askHowFoldrunWorksOrHave") : needs("project:write")}>
-          <span className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
+          <span data-pinned-end className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
             <button
               type="button"
               disabled={!mayWrite}
@@ -268,7 +268,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             }}
           />
         ) : (
-          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
+          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <h2 className="text-sm font-semibold text-fg">{$t("components.assistant.assistant")}</h2>
               <button type="button" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "ms-auto")}>
@@ -725,7 +725,7 @@ function AssistantPanel({
       role="dialog"
       aria-label={$t("components.assistant.assistant")}
       onClick={(e) => !busy && leaveOnPhone(e, onClose)}
-      className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
+      data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
     >
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0">
