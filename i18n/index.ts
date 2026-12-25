@@ -338,6 +338,15 @@ export function digits(n: number): string {
   return currentLocale() === "fa" ? persianDigits(n) : String(n);
 }
 
+/** A figure already written out ("1.4 s", "27 KB", "$1,234.50", "33%"), in
+ *  the page's digits: Persian ones, with their own decimal and thousands
+ *  marks, on a Persian page; as given on any other. Units stay as written.
+ *  For a formatter's own output, never for an id, a version or a port. */
+export function figure(text: string): string {
+  if (currentLocale() !== "fa") return text;
+  return text.replace(/\d[\d.,]*/g, (n) => n.replace(/,(?=\d)/g, "٬").replace(/\.(?=\d)/g, "٫").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!));
+}
+
 const persianDigits = (n: number): string => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!).replace(".", "٫");
 
 // A sentence writes `{n}` with String(n), so a Persian one said "3 ایجنت"

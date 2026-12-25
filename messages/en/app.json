@@ -1,5 +1,12 @@
 {
   "layout": {
     "agentsAreJustFoldersWriteThem": "Agents are just folders. Write them, check them, run them, deploy them."
+  },
+  "not-found": {
+    "inDashboard": "It may have been renamed or deleted, or your access may not cover it.",
+    "outside": "The address may be mistyped, or the page has moved.",
+    "title": "This page is not here",
+    "toDashboard": "Go to the dashboard",
+    "toProjects": "Back to your projects"
   }
 }

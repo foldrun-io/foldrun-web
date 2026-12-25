@@ -5,6 +5,7 @@
 // drawer and a floating bar at the bottom. Geist for everything, Geist Mono
 // for code (both from the root layout).
 
+import { CreditsRateProvider } from "@/components/credits-rate";
 import { $el, $rich, $t } from "@/i18n";
 import { Suspense } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -100,9 +101,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <VersionProvider version={version}>
     <EditionProvider edition={edition}>
     <RoleProvider role={role} accountWide={accountWide} seesTokens={seesTokens} viewerId={session?.id ?? ""}>
+    <CreditsRateProvider rate={creditsRate()}>
     <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
-    {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}
+    {session && <AccountGuard account={tenant} as={session.id} support={Boolean(session.viewAs)} />}
     {session?.viewAs && <SupportBanner account={tenant} expiresAt={session.viewAs.expiresAt} reason={session.viewAs.reason} />}
     <TooltipProvider delayDuration={250}>
     <ShellDataProvider account={tenant} plan={plan} accountAvatar={avatarUrl(tenant, "account", tenant)}>
@@ -192,6 +194,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     </TooltipProvider>
     </ViewerTimeZoneProvider>
     </RunSupplyProvider>
+    </CreditsRateProvider>
     </RoleProvider>
     </EditionProvider>
     </VersionProvider>

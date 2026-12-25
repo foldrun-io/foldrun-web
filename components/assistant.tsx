@@ -14,6 +14,7 @@
 // Opened by the button at the bottom right, or by any control that
 // dispatches `foldrun:assistant` with an optional `{ prompt }` to start from.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { localizedModel } from "@/components/model-key-status";
 import { projectResponseNames } from "@/server/project-response-names";
 import { dashboardJson } from "@/components/dashboard-response";
@@ -205,6 +206,17 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     current.current = workspace;
   }, [workspace]);
 
+  // With no project there is no AssistantPanel, whose own Escape closes it.
+  const bare = open && !(workspace && workspaces);
+  useEffect(() => {
+    if (!bare) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bare]);
+
   const router = useRouter();
   /** A workspace the panel just created: list it, work in it, go there. */
   const created = (ws: string) => {
@@ -230,7 +242,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
         // (why it is off) while the button is disabled. On a phone it sat
         // over page buttons; there it is in the bottom bar (PhoneBar).
         <Tooltip label={mayWrite ? $t("components.assistant.askHowFoldrunWorksOrHave") : needs("project:write")}>
-          <span className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
+          <span data-pinned-end className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
             <button
               type="button"
               disabled={!mayWrite}
@@ -267,7 +279,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             }}
           />
         ) : (
-          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
+          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <h2 className="text-sm font-semibold text-fg">{$t("components.assistant.assistant")}</h2>
               <button type="button" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "ms-auto")}>
@@ -390,6 +402,7 @@ function AssistantPanel({
   queued?: string | null;
   onClose: () => void;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const pathname = usePathname();
   const key = storageKey(tenant, workspace);
@@ -567,7 +580,7 @@ function AssistantPanel({
         else if (e.event === "done") {
           finished = true;
           const r = projectResponseNames("POST", `/v1/projects/${encodeURIComponent(workspace)}/assistant`, e.reply, true) as AssistantReply;
-          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r) }]);
+          setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r, rate) }]);
           setFiles(r.files);
           setIssues(r.issues);
           setSetup(setupItems(r.setup));
@@ -576,7 +589,7 @@ function AssistantPanel({
         }
       }
     }
-  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, setup, workspace]);
+  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, rate, setup, workspace]);
 
   useEffect(() => {
     latestSend.current = send;
@@ -673,7 +686,7 @@ function AssistantPanel({
         setSaveError(c.error ?? $t("components.assistant.couldNotOpenIt", { status: String(res.status) }));
         return;
       }
-      const chat = { messages: (c.messages ?? []).map(chatFromStored), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
+      const chat = { messages: (c.messages ?? []).map((m) => chatFromStored(m, rate)), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
       if (c.workspace !== workspace) {
         try {
           sessionStorage.setItem(storageKey(tenant, c.workspace), JSON.stringify(chat));
@@ -723,7 +736,7 @@ function AssistantPanel({
       role="dialog"
       aria-label={$t("components.assistant.assistant")}
       onClick={(e) => !busy && leaveOnPhone(e, onClose)}
-      className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
+      data-pinned-end className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
     >
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0">
@@ -798,7 +811,7 @@ function AssistantPanel({
                   onClick={() => void save(files)}
                   className={cn(buttonVariants({ variant: "primary", size: "xs" }), "ms-auto")}
                 >
-                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: String(files.length) })}
+                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: files.length })}
                 </button>
               )}
             </div>
@@ -950,7 +963,7 @@ function History({ headers, current, onOpen }: { headers: Record<string, string>
                     <span className="block truncate text-sm text-fg">{c.title}</span>
                     <span className="block text-[11px] text-fg-muted">
                       {$rich("components.assistant.message2", { workspace: c.workspace, span: (chunks) => <span className="font-mono">{chunks}</span>, messages: c.messages })}
-                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: String(c.unsaved), v1: c.unsaved }) : ""}
+                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: c.unsaved, v1: c.unsaved }) : ""}
                     </span>
                   </button>
                   <button

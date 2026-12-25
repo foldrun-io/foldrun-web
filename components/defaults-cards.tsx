@@ -5,6 +5,8 @@
 // same SettingsForm, posting to the scope's PATCH. A workspace shows what
 // it would inherit from the account beside each empty field.
 
+import { useCreditsRate } from "@/components/credits-rate";
+import { moneyAt, amountUnit, amountToUsd, amountFromUsd } from "@/components/money";
 import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { fromPublic } from "@/server/public-names";
@@ -97,16 +99,19 @@ const PERIODS = localizedList(() => ([
  *  written as zero — and the file keeps its old shape for a month (`60`)
  *  while a day or a week says so (`60/day`). */
 export function BudgetCard({ endpoint, tenant, initial, spent, compact = false }: { endpoint: string; tenant: string; initial: Budget | null; spent?: number; compact?: boolean }) {
+  const rate = useCreditsRate();
+  // `amount` as typed: credits at the console's rate. The API and AGENTS.md keep dollars.
+  const typed = (usd: number) => amountFromUsd(usd, rate);
   const form = useSettingsForm(
-    { usd: initial ? String(initial.usd) : "", period: initial?.period ?? "month" },
+    { amount: initial ? typed(initial.usd) : "", period: initial?.period ?? "month" },
     async (v) => {
-      const d = await patch(endpoint, tenant, { budget: v.usd.trim() === "" ? null : { usd: Number(v.usd), period: v.period } });
-      return d.budget ? { usd: String(d.budget.usd), period: d.budget.period } : { usd: "", period: v.period };
+      const d = await patch(endpoint, tenant, { budget: v.amount.trim() === "" ? null : { usd: amountToUsd(v.amount, rate), period: v.period } });
+      return d.budget ? { amount: typed(d.budget.usd), period: d.budget.period } : { amount: "", period: v.period };
     },
   );
   const period = PERIODS.find((p) => p.value === form.value.period) ?? PERIODS[2];
   const spentPeriod = PERIODS.find((p) => p.value === (initial?.period ?? "month")) ?? PERIODS[2];
-  const empty = form.value.usd.trim() === "";
+  const empty = form.value.amount.trim() === "";
   // Compact drops the label and the help text, because the row this sits in
   // already says the same two things — the old page printed "No limit. Runs
   // start as long as the account has credit." on the left and "No limit —
@@ -115,18 +120,19 @@ export function BudgetCard({ endpoint, tenant, initial, spent, compact = false }
   const control = (
     <div className="flex flex-wrap items-center gap-2">
           <div className="relative max-w-[10rem]">
-            <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-fg-subtle">$</span>
+            {rate === null && <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-fg-subtle">$</span>}
             <Input
               type="number"
               min={0}
               step={1}
-              value={form.value.usd}
-              onChange={(e) => form.setValue({ ...form.value, usd: e.target.value })}
+              value={form.value.amount}
+              onChange={(e) => form.setValue({ ...form.value, amount: e.target.value })}
               placeholder={$t("components.defaults-cards.noLimit")}
-              className="w-full ps-6"
+              aria-label={`${$t("components.defaults-cards.budget")} (${amountUnit(rate)})`}
+              className={rate === null ? "w-full ps-6" : "w-full"}
             />
           </div>
-          <span className="text-sm text-fg-muted">{$t("components.defaults-cards.per")}</span>
+          <span className="text-sm text-fg-muted">{rate !== null ? `${amountUnit(rate)} ` : ""}{$t("components.defaults-cards.per")}</span>
           <Select
             value={form.value.period}
             onChange={(e) => form.setValue({ ...form.value, period: e.target.value as Budget["period"] })}
@@ -156,7 +162,7 @@ export function BudgetCard({ endpoint, tenant, initial, spent, compact = false }
       description={
         empty
           ? $t("components.defaults-cards.noLimitRunsStartAsLong")
-          : $t("components.defaults-cards.runsStopStartingOnceSSpend", { window: String(period.window), v1: String(Number(form.value.usd) || 0), label: String(period.label), v3: String(spent !== undefined ? $t("components.defaults-cards.spent", { v0: String(spent.toFixed(2)), window: String(spentPeriod.window) }) : "") })
+          : $t("components.defaults-cards.runsStopStartingOnceSSpend", { window: String(period.window), v1: moneyAt(amountToUsd(form.value.amount, rate) || 0, rate), label: String(period.label), v3: String(spent !== undefined ? $t("components.defaults-cards.spent", { v0: moneyAt(spent, rate, { tenths: true }), window: String(spentPeriod.window) }) : "") })
       }
       hint={<>{$rich("components.defaults-cards.budgetInAgentsMdInUsd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
@@ -175,7 +181,7 @@ export function ConcurrencyCard({ endpoint, tenant, initial, plan }: { endpoint:
       form={form}
       id="concurrency"
       title={$t("components.defaults-cards.runsAtOnce")}
-      description={form.value.trim() === "" ? (plan ? $t("components.defaults-cards.emptyThePlanSAtA", { plan: String(plan) }) : $t("components.defaults-cards.noCapAsManyAsThe")) : $t("components.defaults-cards.atMostRunsDriveAtThe", { v0: String(Number(form.value) || 0) })}
+      description={form.value.trim() === "" ? (plan ? $t("components.defaults-cards.emptyThePlanSAtA", { plan: plan }) : $t("components.defaults-cards.noCapAsManyAsThe")) : $t("components.defaults-cards.atMostRunsDriveAtThe", { v0: Number(form.value) || 0 })}
       hint={<>{$rich("components.defaults-cards.concurrencyInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       <Input type="number" min={1} max={64} step={1} aria-label={$t("components.defaults-cards.runsAtOnce")} value={form.value} onChange={(e) => form.setValue(e.target.value)} placeholder="plan" className="max-w-[8rem]" />
@@ -256,7 +262,7 @@ export function ComputeCard({
     if (level !== "account") setLive((l) => ({ ...l, pool: { vcpu: c?.vcpu ?? null, memGiB: c?.memGiB ?? null, diskGiB: c?.diskGiB ?? null } }));
     return { vcpu: str(c?.vcpu), memGiB: str(c?.memGiB), diskGiB: str(c?.diskGiB) };
   });
-  const of = (used: number, cap: number | null | undefined, unit: string) => (cap === null || cap === undefined ? $t("components.defaults-cards.noCap", { used: String(used), unit: String(unit) }) : $t("components.defaults-cards.usedOfCap", { used: String(used), cap: String(cap), unit }));
+  const of = (used: number, cap: number | null | undefined, unit: string) => (cap === null || cap === undefined ? level !== "account" ? $t("components.defaults-cards.usedOnly", { used, unit }) : $t("components.defaults-cards.noCap", { used: used, unit: String(unit) }) : $t("components.defaults-cards.usedOfCap", { used: used, cap: cap, unit }));
   const from = live.pool.source === "plan" ? $t("components.defaults-cards.thePlanS") : live.pool.source === "account" ? $t("components.defaults-cards.yourOwnBelow") : live.pool.source === "install" ? $t("components.defaults-cards.thisInstallS") : null;
   const words = LEVEL_WORDS[level];
   return (
@@ -276,6 +282,7 @@ export function ComputeCard({
         </span>
         {outer && (
           <span className="text-fg-muted">
+            {live.pool.vcpu == null && live.pool.memGiB == null && live.pool.diskGiB == null && <>{level === "flow" ? $t("components.defaults-cards.noOwnCapFlow") : $t("components.defaults-cards.noOwnCap")}{" "}</>}
             {$t("components.defaults-cards.accountAllowsPool", { vcpu: amount(outer.vcpu), mem: amount(outer.memGiB), disk: amount(outer.diskGiB) })}
           </span>
         )}
@@ -288,12 +295,12 @@ export function ComputeCard({
           <span className="text-fg-muted">
             {live.runsWaiting.waiting !== null ? (
               <>
-                {$rich("components.defaults-cards.ofRunsWaitingForTheirTurn", { waiting: String(live.runsWaiting.waiting), limit: String(live.runsWaiting.limit), span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}
+                {$rich("components.defaults-cards.ofRunsWaitingForTheirTurn", { waiting: live.runsWaiting.waiting, limit: live.runsWaiting.limit, span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}
               </>
             ) : (
-              <>{$rich("components.defaults-cards.upToRunsMayWaitFor", { limit: String(live.runsWaiting.limit), span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}</>
+              <>{$rich("components.defaults-cards.upToRunsMayWaitFor", { limit: live.runsWaiting.limit, span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}</>
             )}
-            {" "}{$t("components.defaults-cards.whileWaitANewRunIs", { limit: String(live.runsWaiting.limit) })}
+            {" "}{$t("components.defaults-cards.whileWaitANewRunIs", { limit: live.runsWaiting.limit })}
           </span>
         )}
         {live.waiting.length > 0 && (
@@ -308,12 +315,12 @@ export function ComputeCard({
                     {w.flow} · {w.agent}
                   </a>{" "}
                   <span className="tabular-nums">
-                    {$t("components.defaults-cards.vcpuGib", { cpus: String(w.cpus), memGiB: String(w.memGiB) })}{w.diskGiB ? $t("components.defaults-cards.gibDisk2", { diskGiB: String(w.diskGiB) }) : ""}{now !== null ? `, ${waitedFor(w.since, now)}` : ""}
+                    {$t("components.defaults-cards.vcpuGib", { cpus: w.cpus, memGiB: w.memGiB })}{w.diskGiB ? $t("components.defaults-cards.gibDisk2", { diskGiB: w.diskGiB }) : ""}{now !== null ? `, ${waitedFor(w.since, now)}` : ""}
                   </span>{" "}
                   — {w.why}
                 </li>
               ))}
-              {live.waiting.length > 5 && <li>{$t("components.defaults-cards.andMore", { length: String(live.waiting.length - 5) })}</li>}
+              {live.waiting.length > 5 && <li>{$t("components.defaults-cards.andMore", { length: live.waiting.length - 5 })}</li>}
             </ul>
           </div>
         )}
@@ -332,7 +339,7 @@ export function ComputeCard({
 /** How long ago a wait began, in words: "waiting 3 min", "waiting 2 h". */
 function waitedFor(since: string, now: number): string {
   const m = Math.max(0, Math.round((now - Date.parse(since)) / 60_000));
-  return m < 1 ? $t("components.defaults-cards.waitingUnderAMinute") : m < 120 ? $t("components.defaults-cards.waitingMin", { m: String(m) }) : $t("components.defaults-cards.waitingH", { v0: String(Math.round(m / 60)) });
+  return m < 1 ? $t("components.defaults-cards.waitingUnderAMinute") : m < 120 ? $t("components.defaults-cards.waitingMin", { m: m }) : $t("components.defaults-cards.waitingH", { v0: Math.round(m / 60) });
 }
 
 /** owner: — governance. Who answers for every agent and flow here that names none. */

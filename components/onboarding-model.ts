@@ -85,8 +85,8 @@ export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = 
           f.model.needsPlan
             ? {
                 id: "model" as const,
-                title: $t("components.onboarding-model.getAPlan"),
-                why: $t("components.onboarding-model.thisPlatformRunsEveryModelCall"),
+                title: f.model.done ? $t("components.onboarding-model.modelsReady") : $t("components.onboarding-model.getAPlan"),
+                why: f.model.done ? $t("components.onboarding-model.modelsReadyWhy") : $t("components.onboarding-model.thisPlatformRunsEveryModelCall"),
                 href: "/dashboard/billing/plans",
                 done: f.model.done,
               }
@@ -216,7 +216,9 @@ const doneOf = (o: Onboarding, id: OnboardingStepId) => o.steps.find((s) => s.id
  *  the question, whatever the account holds. So does an account whose only
  *  project is the one it was created with. */
 export function welcomeFlow(o: Onboarding, asked?: string | null, firstVisit = false): WelcomeFlow {
-  const hasModel = o.steps.some((s) => s.id === "model");
+  // Where own keys are off there is no key to add: what is missing is said on
+  // the run step, with the way to Billing.
+  const hasModel = o.steps.some((s) => s.id === "model" && !s.href.startsWith("/dashboard/billing"));
   const steps: WelcomeStep[] = [
     ...(hasModel ? [{ id: "model" as const, title: $t("components.onboarding-model.yourModel"), done: doneOf(o, "model") }] : []),
     { id: "start", title: $t("components.onboarding-model.startWith"), done: doneOf(o, "workspace") },

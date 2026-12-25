@@ -23,10 +23,14 @@
     "networkNoticeRestart": "Claude Code را دوباره راه‌اندازی کنید تا از نشانی جدید استفاده کند."
   },
   "manage": {
-    "delete": "حذف"
+    "cancel": "انصراف",
+    "couldNotDelete": "حذف نشد: {reason}",
+    "delete": "حذف",
+    "deleting": "در حال حذف…",
+    "tryAgain": "تلاش دوباره"
   },
   "page": {
-    "7Days": "۷ روز",
+    "7Days": "اجراها، ۷ روز",
     "account": "سازمان",
     "agentFlow": "{agents} {v1, plural, one {ایجنت} other {ایجنت}} · {flows} {v3, plural, one {فلو} other {فلو}}",
     "agentsFlows": "{agents} ایجنت · {flows} فلو",

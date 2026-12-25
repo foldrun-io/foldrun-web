@@ -77,7 +77,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
 
   const remove = async (): Promise<boolean> => {
     const where = account ? $t("workspace.assets-asset-row.fromEveryWorkspaceInThisAccount") : "";
-    if (!(await confirm({ title: $t("workspace.assets-asset-row.delete", { name: String(name), where: String(where) }), confirmLabel: $t("workspace.assets-asset-row.delete2") }))) return false;
+    if (!(await confirm({ title: $t("workspace.assets-asset-row.delete", { name: String(name), where: where ? ` ${where}` : "" }), confirmLabel: $t("workspace.assets-asset-row.delete2") }))) return false;
     // A folder is the unit — a skill's, and a folder tool's. Sending tool.md
     // alone was refused by the store ("delete the whole folder instead").
     const target = path.replace(/\/(SKILL|tool)\.md$/, "");

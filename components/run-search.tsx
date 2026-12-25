@@ -4,7 +4,7 @@
 // called or erroring, an agent, a model, tokens, time — and keep a search
 // as a named view. The same filters as GET …/runs and `foldrun runs`.
 
-import { $rich, $t, $el, localizedList } from "@/i18n";
+import { $rich, $t, $el, localizedList, digits } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
@@ -94,7 +94,7 @@ export function RunSearch({ tenant }: { tenant: string }) {
       <Button size="md" variant="secondary" aria-expanded={panel} onClick={() => setPanel((v) => !v)} className={cn("h-10", active && "border-line-strong")}>
         <SlidersHorizontal aria-hidden />
         {$t("components.run-search.insideRuns")}
-        {activeCount > 0 && <Count tone="strong">{activeCount}</Count>}
+        {activeCount > 0 && <Count tone="strong">{digits(activeCount)}</Count>}
       </Button>
       {panel && (
         <div className="basis-full rounded-lg border border-line bg-surface p-4">

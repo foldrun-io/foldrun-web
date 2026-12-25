@@ -45,7 +45,7 @@ export interface AssetItem {
    *  the project's (an agent's own over a project one). */
   overrides?: "team" | "project";
   /** Hooks: what the Test tab needs. */
-  hook?: { on?: string; tool?: string; timeoutSec?: number; sample?: string; error?: string; shadowed?: boolean };
+  hook?: { on?: string; tool?: string; timeoutSec?: number; sample?: string; testable?: boolean; error?: string; shadowed?: boolean };
   /** The quiet labels beside the name (transport, OKF type and state). */
   badges?: ReactNode;
   /** The Used by tab, drawn by the server page. */

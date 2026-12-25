@@ -7,6 +7,7 @@
 // characters. Choosing foldrun's models leaves a stored key where it is, so
 // switching back is one click.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -22,7 +23,7 @@ import type { AccountModel } from "@/server/account-model";
 import { noSupplyStatus } from "@/components/model-key-status";
 import { fmtTokens, longPromptPrice } from "@/components/usage-format";
 import type { FoldrunModelsView } from "@/platform/model-choice";
-import { usdDp } from "@/components/money";
+import { usdDp, moneyAt, costAt } from "@/components/money";
 
 /** ownKeys: may an account bring its own key on this platform at all
  *  (models.byok, a platform admin's switch). False: no own-key form. */
@@ -102,7 +103,7 @@ export function ModelKey({
   const status =
     model.runsOn === "foldrun"
       ? fm.refused || !chosen?.available
-        ? { label: $t("settings.model-key.foldrunSModelsRefused"), variant: "bad" as const, text: $t("settings.model-key.runsAreRefusedUntilThisIs", { v0: String(chosen?.title ?? model.supply), v1: String(fm.refused ?? chosen?.reason ?? $t("settings.model-key.notAvailable2")) }) }
+        ? { label: $t("settings.model-key.foldrunSModelsRefused"), variant: "bad" as const, text: $t("settings.model-key.runsAreRefusedUntilThisIs", { own: ownKeys ? "yes" : "no", v0: String(chosen?.title ?? model.supply), v1: String(fm.refused ?? chosen?.reason ?? $t("settings.model-key.notAvailable2")) }) }
         : { label: $t("settings.model-key.foldrunSModels"), variant: "good" as const, text: $t("settings.model-key.billedInCreditsAtThePrice", { title: String(chosen.title) }) }
       : model.runsOn === "subscription"
       ? { label: $t("settings.model-key.claudeSubscription"), variant: "good" as const, text: oneWallet ? $t("settings.model-key.subscriptionWallet") : $t("settings.model-key.claudeOnYourClaudeCodePlan") }
@@ -115,15 +116,14 @@ export function ModelKey({
   return (
     <SettingsCard
       id="model-key"
-      title={$t("settings.model-key.modelKey")}
+      title={ownKeys ? $t("settings.model-key.modelKey") : $t("settings.model-key.models")}
       description={$t("settings.model-key.whatEveryStepOnThisAccount")}
-      hint={error ? <span role="alert" className="text-danger">{error}</span> : <>{$rich("settings.model-key.anAgentTermOrAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
+      hint={error ? <span role="alert" className="text-danger">{error}</span> : !ownKeys ? undefined : <>{$rich("settings.model-key.anAgentTermOrAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunken px-3 py-2">
         <Chip tone={status.variant}>{status.label}</Chip>
         <span className="min-w-0 break-all font-mono text-xs text-fg-muted">{status.text}</span>
       </div>
-      {!ownKeys && <p className="mt-3 text-sm text-fg-muted">{$t("settings.model-key.ownKeysOff")}</p>}
       {!ownKeys && model.runsOn === "none" && (
         <p className="mt-2 text-sm text-fg-muted">{$rich("settings.model-key.pickAPlan", { link: (chunks) => <Link href="/dashboard/billing/plans" className="underline underline-offset-2">{chunks}</Link> })}</p>
       )}
@@ -339,6 +339,7 @@ function FoldrunPanel({
   busy: boolean;
   onUse: () => void;
 }) {
+  const rate = useCreditsRate();
   const p = fm.providers.find((x) => x.name === supply);
   const prices = fm.prices.filter((x) => x.provider === supply);
   const tiers = Object.entries(p?.tiers ?? {});
@@ -404,10 +405,10 @@ function FoldrunPanel({
         <p className="text-xs text-fg-muted">{$t("settings.model-key.noModelsArePricedForThis")}</p>
       )}
       <p className="text-xs text-fg-muted">
-        {$rich("settings.model-key.spentToday", { usd: usd(fm.spentTodayUsd), span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
+        {$rich("settings.model-key.spentToday", { usd: costAt(fm.spentTodayUsd, rate), span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
         {fm.dailyCapUsd !== null ? (
           <>
-            {" "}{$rich("settings.model-key.ofADailyCapUtcCalls", { usd: usd(fm.dailyCapUsd), span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
+            {" "}{$rich("settings.model-key.ofADailyCapUtcCalls", { usd: moneyAt(fm.dailyCapUsd, rate), span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
           </>
         ) : (
           $t("settings.model-key.noDailyCap")

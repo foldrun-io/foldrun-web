@@ -1,3 +1,4 @@
+import { creditsRate } from "@/lib/run-budget";
 import { SourceLinks } from "@/components/source-links";
 import { viewerScope } from "@/server/users";
 import { projectSourceLinks } from "@/server/source-links";
@@ -21,7 +22,8 @@ import { createHash } from "node:crypto";
 import { Pager } from "@foldrun/ui/react/pager";
 import { paginate, pageFrom, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { notFound } from "next/navigation";
-import { workspaceDir, listAgents, listAgentSteps, agentAssets } from "@/lib/store";
+import { workspaceDir, listAgents, listAgentSteps, listRuns, agentAssets } from "@/lib/store";
+import { agentCharge, runChargesFor } from "@/server/run-charges";
 import { Email } from "@/components/email";
 import { EstimatedCost } from "@/components/estimated-cost";
 import { ExportLink } from "@/components/package-buttons";
@@ -47,11 +49,11 @@ import { RunButton } from "../../../run-button";
 import { DeleteButton } from "../../../manage";
 
 import { requestLocale } from "@/server/locale";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 import { listText, newerOlder } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => usdDp(n, n < 0.01 ? 4 : 2);
+const money = (n: number) => costAt(n, creditsRate());
 
 // Times go through LocalTime, never toLocaleString here: this is a server
 // component, so formatting on the box would show every viewer the box's clock
@@ -85,7 +87,18 @@ export default async function AgentPage({
   const info = listAgents(tenant, workspace).find((a) => a.name === agent);
   if (!info) notFound();
 
-  const steps = listAgentSteps(tenant, workspace, agent);
+  // Each step at what it was charged (an estimate until its run settles), so
+  // these rows and their sum are the agent's part on the project's overview.
+  const runs = listRuns(tenant, workspace);
+  const chargesFor = await runChargesFor(tenant, runs);
+  const moneyOfRun = new Map(runs.map((r) => {
+    const money = chargesFor(r)?.stepsOf(r);
+    return [r.id, r.steps.flatMap((s, i) => (s.agent !== agent || s.status === ("expanded" as typeof s.status) ? [] : [money?.[i]]))] as const;
+  }));
+  const steps = listAgentSteps(tenant, workspace, agent).map((s) => {
+    const m = moneyOfRun.get(s.runId)?.shift();
+    return m ? { ...s, costUsd: m.chargedUsd ?? m.estimatedUsd } : s;
+  });
   const activity = paginate(steps, pageFrom(pageParam));
   const assets = agentAssets(tenant, workspace, agent);
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
@@ -101,13 +114,17 @@ export default async function AgentPage({
   // opens its page, so the Edit tab can repair it (Codex).
   let ownNetworkRaw: unknown;
   let ownComputeRaw: unknown;
-  // The file's bytes as the editor's key: a change made on the right (the
-  // network card) reloads the editor on the left (Codex, 13 Dec 2026).
-  let agentRevision = "";
+  // The file and its version, handed to the editor: a change made on the
+  // right (the network card) is taken by a clean editor on the left, and the
+  // editor's own save leaves it as it is. The bytes used to be its key, so
+  // every save threw the box away with the caret, what was typed since and
+  // its "Saved" (25 Dec 2026).
+  let agentText: string | undefined;
+  let agentSha: string | undefined;
   try {
-    const text = fs.readFileSync(agentFile, "utf8");
-    agentRevision = createHash("sha256").update(text).digest("hex").slice(0, 16);
-    const front = configMatter(text).data;
+    agentText = fs.readFileSync(agentFile, "utf8");
+    agentSha = createHash("sha256").update(agentText).digest("hex");
+    const front = configMatter(agentText).data;
     ownNetworkRaw = front.network;
     ownComputeRaw = front.compute;
   } catch {
@@ -142,7 +159,7 @@ export default async function AgentPage({
       : null;
   const search = !searchDoor || (!searchDoor.door && !searchDoor.line) ? null : searchDoor.door ? "door" : "unnamed";
   const searchEngines = Object.values(DOOR_CATEGORIES).flat();
-  const spend = steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const spend = runs.reduce((sum, r) => sum + agentCharge(r, agent, chargesFor(r)), 0);
   const failed = steps.filter((s) => s.stepStatus === "failed").length;
 
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -178,7 +195,7 @@ export default async function AgentPage({
           its file open on the left, the rest on the right. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={<span className="font-mono text-sm">{`${agent}/agent.md`}</span>} className="lg:sticky lg:top-4 lg:self-start">
-          <GuardedEditor key={agentRevision} workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />
+          <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} initialContent={agentText} fileSha={agentSha} />
         </Panel>
         <div className="min-w-0 space-y-8">
 
@@ -251,7 +268,7 @@ export default async function AgentPage({
                       </p>
                     </div>
                     <span className="hidden shrink-0 text-sm tabular-nums text-fg-muted sm:block">{s.costUsd ? <>{money(s.costUsd)}<EstimatedCost when={s.costEstimated} /></> : "—"}</span>
-                    <LocalTime iso={s.startedAt} options={WHEN} className="w-28 shrink-0 text-end text-sm tabular-nums text-fg-muted" />
+                    <LocalTime iso={s.startedAt} options={WHEN} className="min-w-28 shrink-0 whitespace-nowrap text-end text-sm tabular-nums text-fg-muted" />
                   </li>
                 ))}
               </ul>
@@ -270,7 +287,7 @@ export default async function AgentPage({
           <SettingsCard
             danger
             title={$t("workspace.agents-agent-page.deleteAgent")}
-            description={callers.length ? $t("workspace.agents-agent-page.deletingItBreaksThatStepThrough", { v0: String(callers.length === 1 ? $t("workspace.agents-agent-page.theFlow") : $t("workspace.agents-agent-page.theFlows")), v1: String(callers.join(", ")) }) : $t("workspace.agents-agent-page.itsFolderIsRemovedFromThe")}
+            description={callers.length ? $t("workspace.agents-agent-page.deletingItBreaksThatStepThrough", { callers: callers.join(", ") }) : $t("workspace.agents-agent-page.itsFolderIsRemovedFromThe")}
             footer={
               <DeleteButton
                 variant="button"

@@ -6,6 +6,7 @@
 
 import Link from "@foldrun/ui/react/link";
 import type { ReactNode } from "react";
+import { digits } from "@/i18n";
 import { ScrollToSection } from "./scroll-to-section";
 
 export type SectionLink = { id: string; label: string; href?: string; badge?: number };
@@ -18,7 +19,7 @@ export function OnThisPage({ items, label, routes }: { items: SectionLink[]; lab
       {items.map((i) => (
         <Link key={i.id} href={i.href ?? `#part-${i.id}`} className="text-fg-secondary hover:text-fg hover:underline">
           {i.label}
-          {i.badge ? <span className="ms-1 text-xs tabular-nums text-fg-subtle">{i.badge}</span> : null}
+          {i.badge ? <span className="ms-1 text-xs tabular-nums text-fg-subtle">{digits(i.badge)}</span> : null}
         </Link>
       ))}
     </nav>

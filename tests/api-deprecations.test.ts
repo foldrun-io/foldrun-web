@@ -183,3 +183,12 @@ test("a moved route past its sunset answers 404 naming where it went (FOL-518: G
   assert.equal((await apiGate(req("POST", "/v1/search"))).refuse, undefined, "POST /v1/search is kept free for the web search tool");
   assert.equal((await apiGate(req("GET", "/v1/organization/search?q=x"))).refuse, undefined);
 });
+
+test("the project's linked repository is a live route: no warning for it, not even for calls recorded while it was listed", async () => {
+  const { deprecationFor } = await import("../server/api-version.ts");
+  assert.equal(deprecationFor("GET", "/v1/projects/desk/repo"), null);
+  assert.ok(deprecationFor("POST", "/v1/projects/desk/repo"), "the old git remote's POST stays retired");
+  fresh();
+  usage.recordApiCall({ tenant: "dep", version: "2026-10-01", route: "GET /v1/projects/<ws>/repo", credential: "the dashboard" });
+  assert.deepEqual((await apiUsageFacts("dep"))?.deprecated, []);
+});

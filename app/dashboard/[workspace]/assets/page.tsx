@@ -22,7 +22,7 @@ import { readDoc, UNKNOWN_ACTOR } from "@/lib/okf";
 import { LIBRARY_KINDS, listLibrary, libraryDir } from "@/lib/library";
 import { HooksPanel } from "@/components/hooks-panel";
 import { BuiltInTools } from "@/components/builtin-tools";
-import { listWorkspaceHooks, HOOK_SAMPLE } from "@/server/hooks";
+import { listWorkspaceHooks, hookTestableHere, HOOK_SAMPLE } from "@/server/hooks";
 import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-ops";
 import { grpcTestOperationsOf } from "@/server/grpc-ops";
 
@@ -383,7 +383,7 @@ function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: K
         <h3 className="font-medium text-fg">{verb}</h3>
         {r.levels.length > 0 && (
           <p className="text-fg-muted">
-            {$rich("workspace.assets-page.everyAgentFromHooks", { level: r.levels.includes("account") ? "account" : "workspace", span: (chunks) => <span className="font-mono">{chunks}</span> })}
+            {$rich("workspace.assets-page.everyAgentFromHooks", { level: r.levels.includes("account") ? "organization" : "project", span: (chunks) => <span className="font-mono">{chunks}</span> })}
           </p>
         )}
         {r.agents === null ? (
@@ -504,7 +504,7 @@ export default async function ProjectAssetsPage({
       overrides: reach.get(e.path)?.overrides ? (reach.get(e.path)!.overrides!.account ? "team" : "project") : undefined,
       // The test resolves a tool by name, workspace first.
       overridden: kind === "tools" && e.account ? all.some((x) => !x.account && !x.owner && x.name === e.name) : undefined,
-      hook: h ? { on: h.on, tool: h.tool, timeoutSec: h.timeoutSec, error: h.error, shadowed: h.shadowed, sample: h.on ? JSON.stringify(HOOK_SAMPLE[h.on], null, 2) : undefined } : undefined,
+      hook: h ? { on: h.on, tool: h.tool, timeoutSec: h.timeoutSec, error: h.error, shadowed: h.shadowed, sample: h.on ? JSON.stringify(HOOK_SAMPLE[h.on], null, 2) : undefined, testable: h.on ? hookTestableHere(h.on) : undefined } : undefined,
       badges: badgesOf(e),
       usedBy: <ReachPanel r={reach.get(e.path)!} e={e} kind={kind} workspace={workspace} qs={qs} />,
     };

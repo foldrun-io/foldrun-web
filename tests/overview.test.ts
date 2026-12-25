@@ -3,7 +3,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alertsFor, lastRunOf, fmtMoney } from "../components/overview-model.ts";
+import { alertsFor, lastRunOf } from "../components/overview-model.ts";
 import type { RunRecord } from "../../foldrun-core/src/store.ts";
 
 const NOW = Date.parse("2026-09-04T00:00:00Z");
@@ -40,9 +40,4 @@ test("alerts: asked about money only, the run lines stay out", () => {
   const money = alertsFor({ wallet: { level: "error", text: "The wallet is empty — scheduled runs will not start", href: "/dashboard/wallet" }, nearCap: [], qs: "" });
   assert.equal(money.length, 1);
   assert.ok(money[0].href.startsWith("/dashboard/wallet"));
-});
-
-test("the words", () => {
-  assert.equal(fmtMoney(0), "$0");
-  assert.equal(fmtMoney(12.345), "$12.35");
 });

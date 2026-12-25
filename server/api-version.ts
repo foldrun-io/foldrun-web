@@ -679,7 +679,9 @@ export const DEPRECATIONS: Deprecation[] = [
   // every account on the install is the operator's own, and the /git/
   // remote was never reachable from outside. The owner's call, against the
   // six-month default — a deprecation with customers on it gets the six.
-  { method: "GET", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "GET /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
+  // GET /repo is not here: since FOL-767 it is the project's linked GitHub or
+  // GitLab repository, a live route the dashboard reads; its old entry warned
+  // customers about their own dashboard (25 Dec 2026).
   { method: "POST", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "POST /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
   { method: "POST", path: /^\/v1\/git\/(?![^/]+\.git\/git-(?:receive|upload)-pack$)[^/]+\/[^/]+$/, route: "POST /v1/git/<organization>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
   // One mechanism per flow edit (FOL-75, 5 Nov 2026): adding and removing a

@@ -17,18 +17,19 @@
 // for the whole run. A long run compresses an hour of tool calls into a
 // smear at full width; the window is how you read the smear.
 
+import { stepCostHere } from "@/components/step-cost";
 import { $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RunRecord, StepRecord } from "@/lib/store";
 import {
-  toolSpans, stepSpan, fmtDur, fmtTick, tickEvery, type ToolSpan,
+  toolSpans, stepSpan, stepWait, fmtDur, fmtTick, tickEvery, type ToolSpan,
   windowEdges, clampWindow, zoomWindow, panWindow, placeSpan, type Window,
 } from "./run-timeline-model";
 import { toolLabel, HUE_BAR, type ToolLabel } from "@/components/tool-title";
 import { splitTool } from "@/components/trace-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { EstimatedCost } from "@/components/estimated-cost";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 
 /** A tool span's label (its name is the recorded line: "web(action=fetch, …)"; a recorded display wins). */
 export const spanLabel = (span: Pick<ToolSpan, "name" | "display">): ToolLabel => {
@@ -64,11 +65,17 @@ export function RunTimeline({
   run,
   now,
   onSelect,
+  costs = run.steps.map((s) => stepCostHere(s, run.id)),
+  rate = null,
 }: {
   run: RunRecord;
   /** Wall clock, ticked by the parent while the run is live. */
   now: number;
   onSelect?: (stepIndex: number) => void;
+  /** Each step's money, as its own row says it: charged, else the estimate. */
+  costs?: number[];
+  /** Credits per dollar; null shows dollars. */
+  rate?: number | null;
 }) {
   const [hover, setHover] = useState<{ step: number; tool?: ToolSpan } | null>(null);
 
@@ -153,7 +160,7 @@ export function RunTimeline({
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   };
 
-  const totalCost = run.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const totalCost = costs.reduce((n, c) => n + c, 0);
   const toolCount = tools.reduce((n, t) => n + t.length, 0);
 
   // The readout under the chart: what is hovered, or the run as a whole.
@@ -170,12 +177,12 @@ export function RunTimeline({
       const parts = [step.agent + (step.item ? ` · ${step.item}` : ""), barStatus(step)];
       if (span) parts.push(fmtDur(span.end - span.start));
       if (step.model) parts.push(step.model);
-      if (step.costUsd != null) {
-        parts.push(usdDp(step.costUsd, 4));
+      if (costs[hover.step] > 0) {
+        parts.push(costAt(costs[hover.step], rate));
         estimated = !!step.costEstimated;
       }
       const upToCost = parts.length;
-      if (tools[hover.step].length) parts.push($t("components.run-timeline.toolCall", { length: String(tools[hover.step].length), v1: tools[hover.step].length }));
+      if (tools[hover.step].length) parts.push($t("components.run-timeline.toolCall", { length: tools[hover.step].length, v1: tools[hover.step].length }));
       if ((step.attempts ?? 0) > 1) parts.push(`attempt ${step.attempts}`);
       if (step.skipReason) parts.push(step.skipReason);
       readout = parts.slice(0, estimated ? upToCost : undefined).join(" · ");
@@ -183,9 +190,9 @@ export function RunTimeline({
     }
   } else {
     const parts = [$t("components.run-timeline.nSteps", { n: run.steps.length }), fmtDur(total)];
-    if (toolCount) parts.push($t("components.run-timeline.toolCall2", { toolCount: String(toolCount), v1: toolCount }));
+    if (toolCount) parts.push($t("components.run-timeline.toolCall2", { toolCount: toolCount, v1: toolCount }));
     if (totalCost > 0) {
-      parts.push(usdDp(totalCost, 4));
+      parts.push(costAt(totalCost, rate));
       estimated = run.steps.some((s) => s.costEstimated);
     }
     if (win) parts.unshift(`${fmtTick(wFrom)} – ${win.to == null ? "now" : fmtTick(wTo)}`);
@@ -246,7 +253,7 @@ export function RunTimeline({
                 side="right"
                 label={
                   <>
-                    <span className="block opacity-70">{firstOfGroup ? `group ${step.group}` : $t("components.run-timeline.runsInParallelWithTheStep", { group: String(step.group) })}</span>
+                    <span className="block opacity-70">{firstOfGroup ? `group ${step.group}` : $t("components.run-timeline.runsInParallelWithTheStep", { group: step.group })}</span>
                     {step.instruction || step.agent}
                   </>
                 }
@@ -339,6 +346,8 @@ export function RunTimeline({
             const status = barStatus(step);
             const stepTools = tools[i];
             const bar = span ? place(span.start, span.end, 0.35) : null;
+            const wait = span ? stepWait(step, span) : null;
+            const waited = span && wait !== null ? place(span.start, wait, 0) : null;
             return (
               <div
                 key={i}
@@ -358,6 +367,10 @@ export function RunTimeline({
                         style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
                         aria-label={`${step.agent}, ${status}`}
                       />
+                    )}
+                    {/* its sandbox being made ready: the platform's time, not the agent's */}
+                    {waited && status !== "skipped" && status !== "pending" && (
+                      <span aria-hidden data-slot="timeline-wait" className={`pointer-events-none absolute top-1.5 h-3 rounded-sm bg-amber-300 timeline-waiting ${glide}`} style={{ left: `${waited.left}%`, width: `${waited.width}%` }} />
                     )}
                     {/* tools: a strip beneath the bar, each call a span */}
                     {stepTools.map((t, j) => {
@@ -383,7 +396,7 @@ export function RunTimeline({
                           style={{
                             // The 2px floor is in pixels, so the right-edge
                             // guard is too: never past the column's edge.
-                            left: $t("components.run-timeline.minCalc1002px", { left: String(at.left) }),
+                            left: `min(${at.left}%, calc(100% - 2px))`,
                             width: unfinished ? "2px" : `${at.width}%`,
                             minWidth: 2,
                           }}

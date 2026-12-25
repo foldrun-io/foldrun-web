@@ -9,7 +9,7 @@
 // what it cost.
 
 import { TARGET_KIND_LABEL, labelOf } from "@/components/value-labels";
-import { $t, docsHref, localized } from "@/i18n";
+import { $t, docsHref, localized, digits, figure } from "@/i18n";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import Link from "@foldrun/ui/react/link";
@@ -48,14 +48,14 @@ export function RunStats({ runs, chargedUsd }: { runs: RunRow[]; chargedUsd?: nu
   // Median, not mean: one run parked overnight at an approval gate would
   // otherwise report every run as taking hours.
   const typical = durations.length ? durations[Math.floor(durations.length / 2)] : null;
-  const bad = (n: number) => <span className={n > 0 ? "font-medium text-danger" : undefined}>{n}</span>;
+  const bad = (n: number) => <span className={n > 0 ? "font-medium text-danger" : undefined}>{digits(n)}</span>;
   const items = [
     { label: $t("components.runs-table.totalRuns"), value: runs.length },
-    { label: $t("components.runs-table.completed"), value: t.completedPct === null ? "—" : `${t.completedPct}%` },
+    { label: $t("components.runs-table.completed"), value: t.completedPct === null ? "—" : figure(`${t.completedPct}%`) },
     { label: $t("components.runs-table.failed"), value: bad(failed) },
     ...(blocked > 0 ? [{ label: $t("components.runs-table.blocked"), value: bad(blocked) }] : []),
     ...(t.bad > 0 ? [{ label: $t("components.runs-table.problemFound"), value: bad(t.bad) }] : []),
-    { label: $t("components.runs-table.typicalDuration"), value: typical === null ? "—" : `${typical.toFixed(1)}s` },
+    { label: $t("components.runs-table.typicalDuration"), value: typical === null ? "—" : figure(`${typical.toFixed(1)}s`) },
     chargedUsd !== undefined
       ? { label: $t("components.runs-table.charged"), value: moneyShortAt(chargedUsd, creditsRate()) }
       : { label: $t("components.runs-table.totalSpend"), value: `$${runs.reduce((s, r) => s + runCost(r), 0).toFixed(4)}` },
@@ -192,7 +192,7 @@ export function RunsTable({
                           {active
                             .map(
                               ({ s, i }) =>
-                                $t("components.runs-table.stepOf", { v0: String(i + 1), length: String(r.steps.length), agent: String(s.agent), v3: String(s.status === "awaiting-approval" ? $t("components.runs-table.awaitingApproval2") : $t("components.runs-table.runningStep")) }),
+                                $t("components.runs-table.stepOf", { v0: i + 1, length: r.steps.length, agent: String(s.agent), v3: String(s.status === "awaiting-approval" ? $t("components.runs-table.awaitingApproval2") : $t("components.runs-table.runningStep")) }),
                             )
                             .join(" · ")}
                         </span>
@@ -204,7 +204,7 @@ export function RunsTable({
                         </Tooltip>
                       ) : (
                         <span className="block truncate text-xs text-fg-muted">
-                          {$t("components.runs-table.ofStep", { kind: kind, done: String(done), length: r.steps.length })}
+                          {$t("components.runs-table.ofStep", { kind: kind, done: done, length: r.steps.length })}
                         </span>
                       )}
                     </span>
@@ -244,9 +244,9 @@ export function RunsTable({
                   <LocalTime iso={r.startedAt} options={WHEN} className="tabular-nums" />
                 </td>
                 <td className={cn(TD, "max-md:hidden")}>
-                  <span className="block tabular-nums">{dur === null ? "…" : `${dur.toFixed(1)}s`}</span>
+                  <span className="block tabular-nums">{dur === null ? "…" : figure(`${dur.toFixed(1)}s`)}</span>
                   <span className="block text-xs tabular-nums text-fg-muted">
-                    {$t("components.runs-table.steps", { done: String(done), length: String(r.steps.length) })}
+                    {$t("components.runs-table.steps", { done: done, length: r.steps.length })}
                   </span>
                 </td>
                 <td className={cn(TD, "text-end tabular-nums max-md:hidden")}>
@@ -377,5 +377,5 @@ export function RunFilters({
       options: Object.entries(DATE_WINDOWS).map(([value, w]) => ({ value, label: w.label })),
     },
   ];
-  return <FilterBar base={base} current={current} dimensions={dimensions} tenantParam={tenantParam} total={total} noun="runs" />;
+  return <FilterBar base={base} current={current} dimensions={dimensions} tenantParam={tenantParam} total={total === undefined ? undefined : $t("components.runs-table.count", { n: total })} />;
 }

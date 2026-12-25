@@ -27,7 +27,7 @@ const put = async (body: Record<string, unknown>) => {
     new NextRequest("http://x/v1/projects/desk/source", { method: "PUT", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }),
     { params: Promise.resolve({ workspace: "desk" }) },
   );
-  return { status: res.status, body: (await res.json()) as { ok?: boolean; error?: string; issues?: { level: string; rule: string; where: string; message: string }[] } };
+  return { status: res.status, body: (await res.json()) as { ok?: boolean; error?: string; sha256?: string; content?: string; issues?: { level: string; rule: string; where: string; message: string }[] } };
 };
 
 deployWorkspace("acme", "desk", [
@@ -42,7 +42,9 @@ test("with check: true, a save the deploy would refuse is refused with the issue
   const r = await put({ path: "flows/daily.md", content: "---\nname: daily\ntrigger: manual\n---\n\n1. [[ghost]] — write\n", check: true });
   assert.equal(r.status, 422);
   assert.match(r.body.error ?? "", /^flows\/daily\.md did not check out — .*ghost/);
-  assert.match(r.body.error ?? "", /save it anyway/);
+  assert.match(r.body.error ?? "", /Nothing was saved$/);
+  // Only some editors have that button: the words must not promise it.
+  assert.doesNotMatch(r.body.error ?? "", /anyway/);
   assert.ok(r.body.issues?.some((i) => i.level === "error" && i.where.startsWith("flows/daily.md")));
   assert.equal(file("flows/daily.md"), before, "nothing written");
 });
@@ -110,4 +112,19 @@ test("DELETE accepts a query path and the existing JSON body", async () => {
   const query = await DELETE(new NextRequest(queryUrl, { method: "DELETE", headers, body: "" }), ctx);
   assert.equal(query.status, 200, await query.text());
   assert.throws(() => file(queryPath), { code: "ENOENT" });
+});
+
+test("a save says what the Checks page will: an unknown frontmatter field, in the file it was written in", async () => {
+  const r = await put({ path: "agents/writer/agent.md", content: "---\nname: writer\ndescription: writes\nfoo: 1\n---\n\nWrite.\n", check: true });
+  assert.equal(r.status, 200, r.body.error ?? "");
+  assert.deepEqual(r.body.issues?.map((i) => [i.rule, i.where]), [["config/unknown-field", "agents/writer/agent.md:4"]]);
+});
+
+test("the answer carries the stored text when it is not the text sent, and the hash is of it", async () => {
+  const sent = "---\nname: writer\ndescription: writes\n---\n\nWrite.\n\n\n";
+  const r = await put({ path: "agents/writer/agent.md", content: sent, check: true });
+  assert.equal(r.body.content, sent.trimEnd() + "\n");
+  assert.equal(file("agents/writer/agent.md"), r.body.content);
+  assert.equal((await put({ path: "agents/writer/agent.md", content: "---\nname: writer\ndescription: writes\n---\n\nWrite on.\n", ifMatch: r.body.sha256 })).status, 200);
+  assert.equal((await put({ path: "agents/writer/agent.md", content: "---\nname: writer\ndescription: writes\n---\n\nWrite.\n" })).body.content, undefined);
 });

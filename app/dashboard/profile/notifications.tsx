@@ -11,6 +11,7 @@
 
 import { dashboardJson } from "@/components/dashboard-response";
 import { $t } from "@/i18n";
+import { MAIL_KIND } from "@/components/value-labels";
 import { useEffect, useState } from "react";
 import { Card, Tag } from "@foldrun/ui/react/page";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
@@ -27,6 +28,13 @@ interface Category {
   workspaces: Record<string, boolean>;
 }
 
+/** Each kind of mail in the page's own words. */
+const inWords = (cats: Category[]): Category[] =>
+  cats.map((c) => {
+    const said = MAIL_KIND[c.category];
+    return said ? { ...c, label: said.label, description: said.about, ...(c.why ? { why: said.why ?? c.why } : {}) } : c;
+  });
+
 export function NotificationPreferences({ workspaces }: { workspaces: string[] }) {
   const [cats, setCats] = useState<Category[] | null>(null);
   const [email, setEmail] = useState("");
@@ -38,7 +46,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
       .then(async (r) => {
         const body = await dashboardJson(r).catch(() => ({}));
         if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
-        setCats(body.categories);
+        setCats(inWords(body.categories));
         setEmail(body.email);
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
@@ -55,7 +63,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
       });
       const body = await dashboardJson(res, "PATCH").catch(() => ({}));
       if (!res.ok) setError(body.error ?? `HTTP ${res.status}`);
-      else setCats(body.categories);
+      else setCats(inWords(body.categories));
     } finally {
       setBusy(false);
     }
@@ -80,7 +88,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
             <Switch aria-label={c.label} checked={c.required || c.enabled} disabled={c.required || busy} onCheckedChange={(v) => void set(c.category, v)} />
           </div>
           {c.perWorkspace && !c.required && workspaces.length > 0 && (
-            <Disclosure className="mt-2" summaryClassName="text-xs text-fg-muted hover:text-fg" summary={<>{$t("profile.notifications.perTerm", { part: Object.keys(c.workspaces).length ? $t("profile.notifications.set", { length: String(Object.keys(c.workspaces).length) }) : "" })}</>}>
+            <Disclosure className="mt-2" summaryClassName="text-xs text-fg-muted hover:text-fg" summary={<>{$t("profile.notifications.perTerm", { part: Object.keys(c.workspaces).length ? $t("profile.notifications.set", { length: Object.keys(c.workspaces).length }) : "" })}</>}>
               <ul className="mt-2 space-y-1.5">
                 {workspaces.map((w) => {
                   const on = c.workspaces[w] ?? c.enabled;

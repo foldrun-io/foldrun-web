@@ -58,10 +58,10 @@ export function InboxLink({ className }: { className?: string }) {
   if (n === null) return null;
   const on = pathname === "/dashboard/inbox";
   return (
-    <Tooltip label={n ? $t("components.inbox-link.unreadInYourInbox", { n: String(n) }) : $t("components.inbox-link.inbox")}>
+    <Tooltip label={n ? $t("components.inbox-link.unreadInYourInbox", { n: n }) : $t("components.inbox-link.inbox")}>
     <Link
       href={`/dashboard/inbox${t !== "default" ? `?tenant=${encodeURIComponent(t)}` : ""}`}
-      aria-label={n ? $t("components.inbox-link.inboxUnread", { n: String(n) }) : $t("components.inbox-link.inbox")}
+      aria-label={n ? $t("components.inbox-link.inboxUnread", { n: n }) : $t("components.inbox-link.inbox")}
       className={cn(
         "relative flex size-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
         on ? "bg-muted text-fg" : "text-fg-muted hover:bg-muted hover:text-fg",

@@ -449,7 +449,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       ok: bool,
       path: str(),
       sha256: str(),
-      issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors and warnings", items: obj({ level: str("error | warn"), rule: str(), where: str(), message: str() }) },
+      content: str("the file as stored, only when that is not what was sent: a text file ends with exactly one newline"),
+      issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors, warnings and notes", items: obj({ level: str("error | warn | info"), rule: str(), where: str(), message: str() }) },
     }),
   },
   "PATCH /v1/projects/{project}/source": {

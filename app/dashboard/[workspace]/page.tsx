@@ -232,8 +232,7 @@ export default async function ProjectPage({
             <AttentionPanel items={needs} tenant={tenant} showWorkspace={false} accountWide={accountWide} issuesHref={`/dashboard/${workspace}/issues${qs}`} />
             <NowNext board={board} upcoming={upcoming} now={now} tenant={tenant} showWorkspace={false} runsHref={`/dashboard/${workspace}/runs${qs}`} />
             <SpendPanel
-              dayUsd={spendWithin(lite, now, DAY_MS)}
-              weekUsd={spendWithin(lite, now, 7 * DAY_MS)}
+              runs={{ dayUsd: spendWithin(lite, now, DAY_MS), weekUsd: spendWithin(lite, now, 7 * DAY_MS) }}
               budget={budget !== null ? { spentUsd: spent, limitUsd: budget.usd, label: window } : null}
               href={platform.edition() === "hosted" ? `/dashboard/wallet${qs}` : `/dashboard/usage${qs}`}
             />

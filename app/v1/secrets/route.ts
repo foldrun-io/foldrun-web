@@ -125,7 +125,7 @@ async function putOnce(req: NextRequest) {
       body.oauth2 = recipe;
     }
     if (!body.oauth2 && !body.service_account && !body.ssh && !body.api && !body.client_cert && !body.identity && !body.token_exchange && typeof body.file !== "string" && !(typeof body.value === "string" && body.value !== "")) {
-      return refuse("expected a value, oauth2, service_account, ssh, api, client_cert, identity, token_exchange, or file", 400);
+      return refuse(`${body.name} has no value: enter one`, 400);
     }
     // Without a database, the vault write, its saved app and its sites in one hold, and only while the
     // account is there (FOL-574, Codex): a request authorized before a delete stores nothing after it. The

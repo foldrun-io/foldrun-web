@@ -184,7 +184,7 @@ export function ImportPackageButton({
                 {done ? (
                   <div className="space-y-2">
                     <p className="text-sm text-fg">
-                      {$rich("components.package-buttons.importedIntoFileWritten", { done: what(done), workspace: done.workspace, span: (chunks) => <span className="font-mono">{chunks}</span>, length: String(done.written?.length ?? 0), length2: done.written?.length ?? "" })}
+                      {$rich("components.package-buttons.importedIntoFileWritten", { done: what(done), workspace: done.workspace, span: (chunks) => <span className="font-mono">{chunks}</span>, length: done.written?.length ?? 0, length2: done.written?.length ?? "" })}
                     </p>
                     {needsList(done).length > 0 && <NeedsBlock items={needsList(done)} />}
                   </div>
@@ -198,11 +198,11 @@ export function ImportPackageButton({
                       <li>
                         {$rich("components.package-buttons.newFile", { length: plan.added.length, b: (chunks) => <b>{chunks}</b> })}
                       </li>
-                      {plan.unchanged.length > 0 && <li>{$t("components.package-buttons.alreadyIdenticalLeftAlone", { length: String(plan.unchanged.length) })}</li>}
+                      {plan.unchanged.length > 0 && <li>{$t("components.package-buttons.alreadyIdenticalLeftAlone", { length: plan.unchanged.length })}</li>}
                       {(plan.skipped?.length ?? 0) > 0 && (
                         <Tooltip label={<span className="whitespace-pre-line">{plan.skipped!.join("\n")}</span>}>
                           <li>
-                            {$t("components.package-buttons.notImportedMemoryStateAndAnything", { length: String(plan.skipped!.length) })}
+                            {$t("components.package-buttons.notImportedMemoryStateAndAnything", { length: plan.skipped!.length })}
                           </li>
                         </Tooltip>
                       )}
@@ -213,7 +213,7 @@ export function ImportPackageButton({
                             {plan.overwritten.slice(0, 12).map((p) => (
                               <li key={p}>{p}</li>
                             ))}
-                            {plan.overwritten.length > 12 && <li>{$t("components.package-buttons.more", { length: String(plan.overwritten.length - 12) })}</li>}
+                            {plan.overwritten.length > 12 && <li>{$t("components.package-buttons.more", { length: plan.overwritten.length - 12 })}</li>}
                           </ul>
                         </li>
                       )}

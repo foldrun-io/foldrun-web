@@ -6,7 +6,7 @@
 
 import { withLearnMore } from "@/components/learn-more";
 import { fromPlatformEnglish } from "@/components/value-labels";
-import { $t } from "@/i18n";
+import { $t, digits } from "@/i18n";
 import { backupPolicy, listBackups, listRestoreRequests } from "@/platform/backups";
 import { databaseEnabled } from "@/platform/db";
 import { listWorkspaces } from "@/lib/store";
@@ -63,8 +63,8 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
               <dt className="text-fg-muted">{$t("settings.backups-page.kept")}</dt>
               <dd className="text-fg">
                 {continuous
-                  ? $t("settings.backups-page.keptContinuous", { restoreDays: String(policy.restoreDays), objectDays: String(policy.objectDays) })
-                  : <>{$t("settings.backups-page.theLastOnTheServer", { keepLocal: String(policy.keepLocal) })}{policy.keepOffsiteDays ? $t("settings.backups-page.andDaysOffIt", { keepOffsiteDays: String(policy.keepOffsiteDays) }) : ""}</>}
+                  ? $t("settings.backups-page.keptContinuous", { restoreDays: policy.restoreDays ?? 0, objectDays: policy.objectDays ?? 0 })
+                  : <>{$t("settings.backups-page.theLastOnTheServer", { keepLocal: policy.keepLocal })}{policy.keepOffsiteDays ? $t("settings.backups-page.andDaysOffIt", { keepOffsiteDays: policy.keepOffsiteDays }) : ""}</>}
               </dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.encrypted")}</dt>
               <dd className="text-fg">{policy.encrypted ? (continuous ? $t("settings.backups-page.word_yes") : $t("settings.backups-page.yesEveryArchiveIsEncryptedOn")) : $t("settings.backups-page.word_no")}</dd>
@@ -104,7 +104,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
         </SettingsCard>
       </SettingsSection>
 
-      {!(continuous && backups.length === 0) && <SettingsSection id="snapshots" title={$t("settings.backups-page.snapshots")} description={$t("settings.backups-page.eachNightlyArchiveThatHoldsThis")} action={backups.length ? <span className="text-sm tabular-nums text-fg-muted">{backups.length}</span> : undefined}>
+      {!(continuous && backups.length === 0) && <SettingsSection id="snapshots" title={$t("settings.backups-page.snapshots")} description={$t("settings.backups-page.eachNightlyArchiveThatHoldsThis")} action={backups.length ? <span className="text-sm tabular-nums text-fg-muted">{digits(backups.length)}</span> : undefined}>
         {backups.length === 0 ? (
           <EmptyState icon={<Archive />} title={$t("settings.backups-page.noSnapshotsYet")} description={$t("settings.backups-page.theyAppearHereAfterTheNext")} />
         ) : (

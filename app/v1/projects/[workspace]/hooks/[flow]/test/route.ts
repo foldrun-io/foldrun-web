@@ -27,6 +27,8 @@ import { idempotent } from "@/server/idempotency";
 import { workspaceDir } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { resolveHooks, runHook, isHookName } from "@/lib/hooks";
+import { brandWordsOf } from "@/server/locale";
+import { brandForHost } from "@/server/locale-host";
 import { hookTestRefusal, testEvent } from "@/server/hooks";
 import { inProcessClaimRefusal } from "@/platform/in-process-trust.ts";
 import { runDoorHook, doorRequest } from "@/lib/door";
@@ -127,7 +129,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       });
     }
 
-    const refusal = hookTestRefusal();
+    const refusal = hookTestRefusal(process.env, brandWordsOf(brandForHost(req.headers.get("host"))).cli);
     // `failure` too, so a caller that prints an answer (the CLI) says why.
     if (refusal) return versionedJson(req, { ...refusal, hook: def.name, on: def.on, scope: def.scope, failure: refusal.summary });
     // In-process, the hook runs here, beside the platform's own files: only

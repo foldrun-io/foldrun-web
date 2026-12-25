@@ -4,6 +4,7 @@
 // Compare models, its proposed fixes and its file. Running waits for every
 // case — a partial verdict is worse than waiting.
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { PathRename } from "@/components/path-rename";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
@@ -22,7 +23,7 @@ import { ComparePanel } from "./compare-panel";
 import { EvalMenu } from "./eval-actions";
 import { runEval } from "./run-eval";
 import { useCan } from "@/components/role";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 import { EstimatedCost } from "@/components/estimated-cost";
 
 export function EvalDetail({
@@ -54,6 +55,7 @@ export function EvalDetail({
   /** Proposed fixes for its failed cases, drawn by the page. */
   proposals?: React.ReactNode;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const [result, setResult] = useState<EvalResult | null>(last);
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ export function EvalDetail({
         title={info.name}
         badge={
           <>
-            {result && <Chip tone={result.failed === 0 ? "good" : "bad"}>{$t("workspace.evals-eval-card.passing", { passed: String(result.passed), passed2: String(result.passed + result.failed) })}</Chip>}
+            {result && <Chip tone={result.failed === 0 ? "good" : "bad"}>{$t("workspace.evals-eval-card.passing", { passed: result.passed, passed2: result.passed + result.failed })}</Chip>}
             {result?.error && <Chip tone="bad">{$t("workspace.evals-eval-card.couldNotRun")}</Chip>}
             {info.trigger === "manual" && (
               <Tooltip label={$t("workspace.evals-eval-card.notRunAfterADeployA")}>
@@ -159,7 +161,7 @@ export function EvalDetail({
             { label: $t("workspace.evals-eval-card.judge"), value: <span className="font-mono">{info.model}</span> },
             { label: $t("workspace.evals-eval-card.runs"), value: info.trigger === "manual" ? $t("workspace.evals-eval-card.whenYouPressRun") : $t("workspace.evals-eval-card.afterEveryDeploy") },
             { label: $t("workspace.evals-eval-card.lastRun"), value: result ? result.finishedAt.slice(0, 16).replace("T", " ") : $t("workspace.evals-eval-card.never") },
-            { label: $t("workspace.evals-eval-card.cost"), value: result ? <>{usdDp(result.costUsd, 4)}<EstimatedCost when={result.costEstimated} /></> : "—" },
+            { label: $t("workspace.evals-eval-card.cost"), value: result ? <>{costAt(result.costUsd, rate)}<EstimatedCost when={result.costEstimated} /></> : "—" },
           ]}
         />
 

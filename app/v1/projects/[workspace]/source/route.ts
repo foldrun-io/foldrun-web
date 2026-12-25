@@ -83,7 +83,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
       const issues = saveCheck(tenant, workspace, path, submitted);
       const errors = issues.filter((i) => i.level === "error");
       if (errors.length && body.check === true) {
-        return refuseWith(`${path} did not check out — ${errors[0].message}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ""}. Nothing was saved; fix it, or save it anyway`, 422, { issues });
+        return refuseWith(`${path} did not check out — ${errors[0].message}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ""}. Nothing was saved`, 422, { issues });
       }
       // `message` rides the revision — what the CLI's --message and a
       // commit message are for: the why, beside the who.
@@ -92,10 +92,13 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
         by,
         ...(message ? { message } : {}),
       });
-      const sha256 = fileSha256(readWorkspaceFileSent(tenant, workspace, path));
+      // The writer ends a text file with one newline: a caller that goes on
+      // editing takes the text the hash is of, not the one it sent.
+      const stored = readWorkspaceFileSent(tenant, workspace, path);
+      const sha256 = fileSha256(stored);
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       await flushRevisions({ tenant, workspace });
-      return NextResponse.json({ ok: true, path, sha256, issues });
+      return NextResponse.json({ ok: true, path, sha256, ...(stored.content !== submitted ? { content: stored.content } : {}), issues });
     });
   } catch (err) {
     return errorResponse(err);

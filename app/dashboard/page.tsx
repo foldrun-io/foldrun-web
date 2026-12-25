@@ -229,8 +229,8 @@ export default async function Dashboard({
                 empty panels, only the way in. */}
             {!fresh && (
               <SpendPanel
-                dayUsd={spendWithin(lite, now, DAY_MS)}
-                weekUsd={spendWithin(lite, now, 7 * DAY_MS)}
+                spent={wallet?.spent}
+                runs={{ dayUsd: spendWithin(lite, now, DAY_MS), weekUsd: spendWithin(lite, now, 7 * DAY_MS) }}
                 balanceUsd={wallet?.balanceUsd ?? null}
                 href={spendHref}
                 balanceHref={`/dashboard/billing${qs}`}

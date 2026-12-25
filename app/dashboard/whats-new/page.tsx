@@ -6,7 +6,7 @@
 // routes on their way out, from server/api-version.ts.
 
 import { withLearnMore } from "@/components/learn-more";
-import { $rich, $t, brandDocsUrl, currentBrand, localizedList } from "@/i18n";
+import { $rich, $t, brandDocsUrl, currentBrand, localizedList, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Card, Chip, EmptyState, Panel } from "@foldrun/ui/react/page";
 import { Sparkles } from "lucide-react";
@@ -81,7 +81,7 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
           {GROUPS.filter((g) => r.notes![g.key].length).map((g) => (
             <section key={g.key}>
               <h3 className="mb-1.5 text-sm font-medium text-fg">
-                {g.title} <span className="font-normal text-fg-muted">{r.notes![g.key].length}</span>
+                {g.title} <span className="font-normal text-fg-muted">{digits(r.notes![g.key].length)}</span>
               </h3>
               <ul>
                 {r.notes![g.key].map((n) => (
@@ -106,7 +106,7 @@ function ApiCard({ api }: { api: ApiChangelog }) {
           <Chip tone="good">{$t("whats-new.page.current")}</Chip>
         </h2>
         <p className="text-sm text-fg-muted">
-          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link underline underline-offset-2">{chunks}</Link>, supportMonths: String(api.supportMonths), link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
+          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link underline underline-offset-2">{chunks}</Link>, supportMonths: api.supportMonths, link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
         </p>
       </div>
       {broke.length === 0 && api.deprecations.length === 0 ? (

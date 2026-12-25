@@ -104,26 +104,29 @@ export function StatusStrip({ facts, now }: { facts: StatusFacts; now: number })
 }
 
 /** Money as cloudhost's usage card: spend today and this week, a budget's
- *  standing, the balance. Charged, in credits (FOL-54): the ledger's figure,
- *  list price for runs not settled yet — what the account pays. */
+ *  standing, the balance. In credits. `spent` is the wallet's own figure, the
+ *  one the billing page shows: everything it paid. Without it (one project, a
+ *  person limited to some, no wallet) the rows are `runs` and say so: what
+ *  runs were charged, list price until settled (FOL-54). Both were called
+ *  "Spent in 7 days", and 1 stood beside 90 (25 Dec 2026). */
 export function SpendPanel({
-  dayUsd,
-  weekUsd,
+  spent,
+  runs,
   balanceUsd,
   budget,
   href,
   balanceHref,
 }: {
-  dayUsd: number;
-  weekUsd: number;
+  spent?: { todayUsd: number; weekUsd: number } | null;
+  runs: { dayUsd: number; weekUsd: number };
   balanceUsd?: number | null;
   budget?: { spentUsd: number; limitUsd: number; label: string } | null;
   href: string;
   balanceHref?: string;
 }) {
   const rows: UsageRow[] = [
-    { key: "day", label: $t("components.mission-control.spentToday"), used: 0, limit: null, shown: moneyShortAt(dayUsd, creditsRate()), href },
-    { key: "week", label: $t("components.mission-control.spentIn7Days"), used: 0, limit: null, shown: moneyShortAt(weekUsd, creditsRate()), href },
+    { key: "day", label: spent ? $t("components.mission-control.spentToday") : $t("components.mission-control.runsLastDay"), used: 0, limit: null, shown: moneyShortAt(spent?.todayUsd ?? runs.dayUsd, creditsRate()), href },
+    { key: "week", label: spent ? $t("components.mission-control.spentIn7Days") : $t("components.mission-control.runsLastWeek"), used: 0, limit: null, shown: moneyShortAt(spent?.weekUsd ?? runs.weekUsd, creditsRate()), href },
     ...(budget ? [{ key: "budget", label: $t("components.mission-control.budget", { label: String(budget.label) }), used: budget.spentUsd, limit: budget.limitUsd, shown: `${moneyShortAt(budget.spentUsd, creditsRate())} / ${moneyShortAt(budget.limitUsd, creditsRate())}`, href }] : []),
     ...(balanceUsd !== undefined && balanceUsd !== null ? [{ key: "balance", label: $t("components.mission-control.balance"), used: balanceUsd <= 0 ? 1 : 0, limit: 1, shown: moneyShortAt(balanceUsd, creditsRate()), href: balanceHref ?? href }] : []),
   ];

@@ -1,3 +1,4 @@
+import { creditsRate } from "@/lib/run-budget";
 import { SourceLinks } from "@/components/source-links";
 import { EstimatedCost } from "@/components/estimated-cost";
 import { freshenDashboardProject } from "@/server/fresh";
@@ -9,7 +10,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 
 import { withLearnMore } from "@/components/learn-more";
 import { TARGET_KIND_LABEL, labelOf } from "@/components/value-labels";
-import { $t } from "@/i18n";
+import { $t, figure } from "@/i18n";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
 import { FlaskConical, Gauge } from "lucide-react";
@@ -29,11 +30,11 @@ import { Proposals } from "./proposals";
 import { listProposals, settleProposal, unreviewedGrades, type Proposal } from "@/platform/improve";
 
 import { requestLocale } from "@/server/locale";
-import { usdDp } from "@/components/money";
+import { costAt } from "@/components/money";
 import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
-const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
+const pct = (r: number | null) => (r === null ? "—" : figure(`${Math.round(r * 100)}%`));
 const rateTone = (rate: number | null): Tone => (rate === null ? "default" : rate >= 0.9 ? "good" : rate >= 0.7 ? "warn" : "bad");
 
 export default async function EvalsPage({
@@ -157,7 +158,7 @@ export default async function EvalsPage({
         <Chip tone="bad">{$t("workspace.evals-page.couldNotRun")}</Chip>
       ) : (
         <Chip tone={last.failed === 0 ? "good" : "bad"}>
-          {$t("workspace.evals-page.passing", { passed: String(last.passed), passed2: String(last.passed + last.failed) })}
+          {$t("workspace.evals-page.passing", { passed: last.passed, passed2: last.passed + last.failed })}
         </Chip>
       )
     ) : running ? (
@@ -172,12 +173,12 @@ export default async function EvalsPage({
       href: evalHref(e.name),
       icon: <FlaskConical />,
       name: e.name,
-      sub: `${cases}${e.trigger === "manual" ? $t("workspace.evals-page.runsWhenYouPressRun") : ""}${open ? $t("workspace.evals-page.fixToReview", { open: String(open), v1: open }) : ""}`,
+      sub: `${cases}${e.trigger === "manual" ? $t("workspace.evals-page.runsWhenYouPressRun") : ""}${open ? $t("workspace.evals-page.fixToReview", { open: open, v1: open }) : ""}`,
       cells: {
         target: targetCell(e),
         judge: <Tag mono>{e.model}</Tag>,
         last: verdict,
-        cost: last ? <>{usdDp(last.costUsd, 4)}<EstimatedCost when={last.costEstimated} /></> : undefined,
+        cost: last ? <>{costAt(last.costUsd, creditsRate())}<EstimatedCost when={last.costEstimated} /></> : undefined,
       },
       action: <EvalRunButton workspace={workspace} tenant={tenant} name={e.name} />,
       card: (
@@ -188,7 +189,7 @@ export default async function EvalsPage({
           sub={`${e.flow ? "flow" : "agent"} ${e.flow ?? e.agent ?? ""}`}
           status={last ? (last.failed === 0 && !last.error ? "live" : "error") : "idle"}
           statusLabel={last ? `${last.passed}/${last.passed + last.failed} passing` : $t("workspace.evals-page.neverRun")}
-          lines={[cases, `judge ${e.model}`, last ? <>{$t("workspace.evals-page.lastRun", { v0: String(last.costUsd.toFixed(4)) })}<EstimatedCost when={last.costEstimated} /></> : $t("workspace.evals-page.neverRun")]}
+          lines={[cases, `judge ${e.model}`, last ? <>{$t("workspace.evals-page.lastRun", { v0: costAt(last.costUsd, creditsRate()) })}<EstimatedCost when={last.costEstimated} /></> : $t("workspace.evals-page.neverRun")]}
         />
       ),
     };
@@ -202,12 +203,12 @@ export default async function EvalsPage({
       href: evalHref(g.name),
       icon: <Gauge />,
       name: g.name,
-      sub: $t("workspace.evals-page.gradesOfRealRuns", { sample: String(g.sample), v1: String(g.problems.length ? $t("workspace.evals-page.cannotBeRead") : "") }),
+      sub: $t("workspace.evals-page.gradesOfRealRuns", { sample: g.sample, v1: String(g.problems.length ? $t("workspace.evals-page.cannotBeRead") : "") }),
       cells: {
         target: targetCell(g),
         judge: <Tag mono>{g.model}</Tag>,
         last: d.summary.graded > 0 ? <Chip tone={rateTone(d.week.rate)}>{$t("workspace.evals-page.7Days", { pct: pct(d.week.rate) })}</Chip> : <span className="text-fg-subtle">{$t("workspace.evals-page.noneGradedYet")}</span>,
-        cost: d.summary.graded > 0 ? <>{usdDp(d.summary.costUsd, 4)}<EstimatedCost when={d.summary.costEstimated} /></> : undefined,
+        cost: d.summary.graded > 0 ? <>{costAt(d.summary.costUsd, creditsRate())}<EstimatedCost when={d.summary.costEstimated} /></> : undefined,
       },
       card: (
         <ResourceCard
@@ -217,7 +218,7 @@ export default async function EvalsPage({
           sub={`${g.flow ? "flow" : "agent"} ${g.flow ?? g.agent ?? ""}`}
           status={d.summary.graded === 0 ? "idle" : (d.week.rate ?? 1) >= 0.9 ? "live" : "error"}
           statusLabel={d.summary.graded > 0 ? $t("workspace.evals-page.passing7Days", { v0: String(pct(d.week.rate)) }) : $t("workspace.evals-page.noneGradedYet")}
-          lines={[$t("workspace.evals-page.gradesOfRuns", { sample: String(g.sample) }), `judge ${g.model}`, $t("workspace.evals-page.gradedIn30Days", { graded: String(d.summary.graded) })]}
+          lines={[$t("workspace.evals-page.gradesOfRuns", { sample: g.sample }), `judge ${g.model}`, $t("workspace.evals-page.gradedIn30Days", { graded: d.summary.graded })]}
         />
       ),
     };

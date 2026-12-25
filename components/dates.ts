@@ -28,18 +28,38 @@ export function longDate(iso: string): string {
   return `${d.getUTCDate()} ${SHORT[d.getUTCMonth()]}`;
 }
 
-/** "October 2026" — from "2026-10". Jalali on a Persian page. */
+/** "12/25" — a day under a chart, from "2026-12-25". Jalali on a Persian page. */
+export function dayTick(day: string): string {
+  if (cal()) return new Intl.DateTimeFormat(cal(), { month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  return day.slice(5).replace("-", "/");
+}
+
+/** The days a "2026-12" month covers, as a Persian page names it: the ledger's
+ *  month is a Gregorian one, which is parts of two Jalali months, so naming
+ *  one of them would call a December line by a month it is not in. */
+function jalaliSpan(month: string, day: "numeric" | undefined): string {
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const last = new Date(Date.UTC(y, m, 0));
+  const at = (d: Date, year: boolean) => {
+    const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fa-IR-u-ca-persian", { ...o, timeZone: "UTC" }).format(d);
+    // Written out part by part: Intl puts the year first when there is no day.
+    return [day && part({ day }), part({ month: "long" }), year && part({ year: "numeric" }).replace(/[^۰-۹]/g, "")].filter(Boolean).join(" ");
+  };
+  const year = (d: Date) => new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", timeZone: "UTC" }).format(d);
+  return `${at(first, year(first) !== year(last))} تا ${at(last, true)}`;
+}
+
+/** "October 2026" — from "2026-10"; its days in the Jalali calendar on a Persian page. */
 export function monthName(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  const fa = cal();
-  if (fa) return new Intl.DateTimeFormat(fa, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
+  if (currentLocale() === "fa") return jalaliSpan(month, "numeric");
   return `${MONTHS[m - 1] ?? month} ${y}`;
 }
 
-/** "Oct 26" — a month in a narrow chip. Jalali on a Persian page. */
+/** "Oct 26" — a month in a narrow chip; "آذر تا دی ۱۴۰۵" on a Persian page. */
 export function monthShort(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  const fa = cal();
-  if (fa) return new Intl.DateTimeFormat(fa, { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
+  if (currentLocale() === "fa") return jalaliSpan(month, undefined);
   return `${SHORT[m - 1] ?? month} ${String(y).slice(2)}`;
 }

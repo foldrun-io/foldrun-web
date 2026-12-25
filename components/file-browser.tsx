@@ -9,8 +9,10 @@
 // text. ←/→ step through what is listed; drop files on the list (or on a
 // desk's row) to upload them there.
 
+import { useCreditsRate } from "@/components/credits-rate";
+import { costAt } from "@/components/money";
 import { PathRename } from "@/components/path-rename";
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, digits } from "@/i18n";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -233,6 +235,7 @@ export function FileBrowser({
   single?: boolean;
   toolbarExtra?: React.ReactNode;
 }) {
+  const rate = useCreditsRate();
   const router = useRouter();
   const [askName, nameDialog] = usePrompt();
   const [confirm, confirmDialog] = useConfirm();
@@ -359,7 +362,7 @@ export function FileBrowser({
     setUploading(null);
     // Show the desk it landed in.
     if (!single && at.desk !== workspace) go(workspace, dir);
-    setToast(failed.length ? $t("components.file-browser.uploadedToRefused", { ok: String(ok), workspace: String(workspace), length: String(failed.length), v3: String(failed[0]) }) : $t("components.file-browser.fileUploadedTo", { ok: String(ok), v1: ok, workspace: String(workspace) }));
+    setToast(failed.length ? $t("components.file-browser.uploadedToRefused", { ok: ok, workspace: String(workspace), length: failed.length, v3: String(failed[0]) }) : $t("components.file-browser.fileUploadedTo", { ok: ok, v1: ok, workspace: String(workspace) }));
     router.refresh();
   };
   const pickFor = (desk: string, dir = "") => {
@@ -401,7 +404,7 @@ export function FileBrowser({
         return result;
       };
       const {usd} = await post({quote:true});
-      if (!await confirm({title,body:$t("components.file-browser.generateQuote",{name,usd:String(usd)}),confirmLabel:title})) return;
+      if (!await confirm({title,body:$t("components.file-browser.generateQuote",{name,cost:costAt(usd,rate)}),confirmLabel:title})) return;
       const {wrote} = await post({max_usd:usd});
       setToast(wrote);
       router.refresh();
@@ -602,7 +605,7 @@ export function FileBrowser({
         <Toast>
           <span className="size-2 shrink-0 animate-pulse rounded-full bg-info" />
           <span className="truncate">
-            {$t("components.file-browser.uploadingToOf", { name: uploading.name, workspace: uploading.workspace, done: String(uploading.done + 1), total: String(uploading.total) })}
+            {$t("components.file-browser.uploadingToOf", { name: uploading.name, workspace: uploading.workspace, done: uploading.done + 1, total: uploading.total })}
           </span>
         </Toast>
       )}
@@ -635,7 +638,7 @@ export function FileBrowser({
               )}
             >
               {x.label}
-              <span className="tabular-nums text-fg-subtle">{counts[x.key]}</span>
+              <span className="tabular-nums text-fg-subtle">{digits(counts[x.key])}</span>
             </button>
           ))}
         </div>
@@ -760,7 +763,7 @@ export function FileBrowser({
                       size={fmtSize(bytes)}
                       age={latest ? fmtAge(latest, now) : "—"}
                       ageTitle={latest || undefined}
-                      sharing={sharedN > 0 ? <Chip tone="good">{$t("components.file-browser.shared", { sharedN: String(sharedN) })}</Chip> : <span className="text-fg-subtle">—</span>}
+                      sharing={sharedN > 0 ? <Chip tone="good">{$t("components.file-browser.shared", { sharedN: sharedN })}</Chip> : <span className="text-fg-subtle">—</span>}
                       onOpen={() => go(d.workspace)}
                       drop={{ ...dropFor(d.workspace, "", `desk:${d.workspace}`), label: $t("components.file-browser.dropToUploadTo2", { workspace: String(d.workspace) }) }}
                       action={
@@ -803,7 +806,7 @@ export function FileBrowser({
                   size={fmtSize(d.bytes)}
                   age={fmtAge(d.latest, now)}
                   ageTitle={d.latest}
-                  sharing={d.shared > 0 ? <Chip tone="good">{$t("components.file-browser.shared2", { shared: String(d.shared) })}</Chip> : <span className="text-fg-subtle">—</span>}
+                  sharing={d.shared > 0 ? <Chip tone="good">{$t("components.file-browser.shared2", { shared: d.shared })}</Chip> : <span className="text-fg-subtle">—</span>}
                   action={at.desk && <PathRename workspace={at.desk} tenant={tenant} path={at.dir + d.name} storage />}
                   onOpen={() => go(at.desk, `${at.dir}${d.name}/`)}
                 />
@@ -998,7 +1001,7 @@ function ServerView({ f, p }: { f: BrowserFile; p: ServerPreview }) {
               </tbody>
             </table>
           </div>
-          <p className="border-t border-line-faint px-4 py-2 text-[11px] text-fg-subtle">{$t("components.file-browser.rowColumn", { length: sheet.rows.length, cols: cols })}{sheet.truncated ? $t("components.file-browser.theFirst500TheRestIs") : ""}</p>
+          <p className="border-t border-line-faint px-4 py-2 text-[11px] text-fg-subtle">{$t("components.file-browser.rowColumn", { length: Math.max(0, sheet.rows.length - 1), cols: cols })}{sheet.truncated ? $t("components.file-browser.theFirst500TheRestIs") : ""}</p>
         </Paper>
       );
     }
@@ -1025,7 +1028,7 @@ function ServerView({ f, p }: { f: BrowserFile; p: ServerPreview }) {
           {p.slides.length === 0 && <NoPreview f={f} note={$t("components.file-browser.theDeckHasNoSlidesWith")} />}
           {p.slides.map((sl, i) => (
             <div key={i} className="aspect-[16/9] overflow-hidden rounded-lg border border-line bg-surface p-8 shadow-sm">
-              <p className="text-xs text-fg-muted">{$t("components.file-browser.slide", { i: String(i + 1) })}</p>
+              <p className="text-xs text-fg-muted">{$t("components.file-browser.slide", { i: i + 1 })}</p>
               <h3 className="mt-2 text-xl font-semibold text-fg">{sl.title}</h3>
               <ul className="mt-3 space-y-1 text-sm text-fg-secondary">{sl.lines.slice(0, 14).map((l, j) => <li key={j} className="flex gap-2"><span className="text-fg-subtle">•</span>{l}</li>)}</ul>
             </div>
@@ -1118,7 +1121,7 @@ function ServerView({ f, p }: { f: BrowserFile; p: ServerPreview }) {
                 <div className="px-6 py-4"><Markdown text={c.source} className="text-sm text-fg" /></div>
               ) : (
                 <>
-                  <pre className="overflow-auto bg-sunken px-4 py-3 font-mono text-[12px] text-fg"><span className="me-2 select-none text-info">{$t("components.file-browser.in", { i: String(i + 1) })}</span>{c.source}</pre>
+                  <pre className="overflow-auto bg-sunken px-4 py-3 font-mono text-[12px] text-fg"><span className="me-2 select-none text-info">{$t("components.file-browser.in", { i: i + 1 })}</span>{c.source}</pre>
                   {c.outputs.map((o, j) => <pre key={j} className="overflow-auto border-t border-line-faint px-4 py-2 font-mono text-[12px] text-fg-tertiary">{o}</pre>)}
                 </>
               )}
@@ -1219,7 +1222,7 @@ function MeshView({ p }: { p: Extract<ServerPreview, { kind: "mesh" }> }) {
     ctx.lineWidth = Math.max(0.5, devicePixelRatio * 0.5);
     for (const fc of faces) {
       const l = fc.shade;
-      ctx.fillStyle = $t("components.file-browser.rgb", { v0: String(Math.round(40 + 90 * l)), v1: String(Math.round(90 + 110 * l)), v2: String(Math.round(140 + 110 * l)) });
+      ctx.fillStyle = $t("components.file-browser.rgb", { v0: Math.round(40 + 90 * l), v1: Math.round(90 + 110 * l), v2: Math.round(140 + 110 * l) });
       ctx.strokeStyle = faces.length < 4000 ? "rgba(15,23,42,0.18)" : ctx.fillStyle;
       ctx.beginPath();
       ctx.moveTo(fc.pts[0][0], fc.pts[0][1]); ctx.lineTo(fc.pts[1][0], fc.pts[1][1]); ctx.lineTo(fc.pts[2][0], fc.pts[2][1]);

@@ -142,7 +142,7 @@ export function TokensTab({ u }: { u: UsageBreakdowns }) {
                 <span className="text-fg-muted">{$t("usage.tabs.0Credits")}</span>
               </Tooltip>
             ) : (
-              <Tooltip key="b" label={`${r.providerCostUsd !== undefined ? $t("usage.tabs.providerPrice", { v0: String(usdExact(r.providerCostUsd)) }) : $t("usage.tabs.providerPriceMargin")}${r.estimatedCalls ? $t("usage.tabs.callSChargedAtAnEstimate", { estimatedCalls: String(r.estimatedCalls) }) : ""}`}>
+              <Tooltip key="b" label={`${r.providerCostUsd !== undefined ? $t("usage.tabs.providerPrice", { v0: String(usdExact(r.providerCostUsd)) }) : $t("usage.tabs.providerPriceMargin")}${r.estimatedCalls ? $t("usage.tabs.callSChargedAtAnEstimate", { estimatedCalls: r.estimatedCalls }) : ""}`}>
                 <span className="font-medium">{$t("usage.tabs.credits", { fmtCredits: fmtCredits(r.billedCredits) })}</span>
               </Tooltip>
             ),
@@ -313,7 +313,7 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
       )}
       {catalogue && (
         <p className="mt-3 max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">
-          {$t("usage.tabs.aDefaultStepVcpuGibCosts", { vcpu: String(catalogue.example.vcpu), memGiB: String(catalogue.example.memGiB), fmtCredits: fmtCredits(catalogue.example.creditsPerHour) })}
+          {$t("usage.tabs.aDefaultStepVcpuGibCosts", { vcpu: catalogue.example.vcpu, memGiB: catalogue.example.memGiB, fmtCredits: fmtCredits(catalogue.example.creditsPerHour) })}
         </p>
       )}
       {catalogue && (catalogue.tools ?? []).length > 0 && (
@@ -347,7 +347,7 @@ export function RatesTab({ rates, catalogue, planId, sold = true, own = null }: 
         <div className="mt-4">
           <WideTable
             head={1}
-            title={$t("usage.tabs.tokensOnFoldrunSModelsProvider", { margin: String(catalogue.models.margin) })}
+            title={$t("usage.tabs.tokensOnFoldrunSModelsProvider", { margin: catalogue.models.margin })}
             minWidth={own ? "min-w-[900px]" : "min-w-[640px]"}
             columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }, ...(own ? [{ label: $t("usage.tabs.yourInput1m"), align: "end" as const }, { label: $t("usage.tabs.yourOutput1m"), align: "end" as const }] : [])]}
             rows={catalogue.models.prices.flatMap(({ provider, model, fast, ...standard }) =>

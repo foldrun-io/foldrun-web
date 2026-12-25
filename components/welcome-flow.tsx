@@ -85,7 +85,7 @@ export function WelcomeFlow(p: WelcomeProps) {
     </Button>
   ) : null;
 
-  const kicker = $t("components.welcome-flow.stepOf", { v0: String(index + 1), length: String(p.flow.steps.length) });
+  const kicker = $t("components.welcome-flow.stepOf", { v0: index + 1, length: p.flow.steps.length });
   return (
     <StepLayout
       rail={

@@ -47,7 +47,7 @@ export function RuntimesPanel({ runtimes }: { runtimes: RuntimeRow[] }) {
     <Panel
       title={$t("components.workspace-runtimes.runtimes")}
       count={runtimes.length}
-      actions={failed > 0 ? <span className="text-sm font-medium text-danger">{$t("components.workspace-runtimes.failed", { failed: String(failed) })}</span> : undefined}
+      actions={failed > 0 ? <span className="text-sm font-medium text-danger">{$t("components.workspace-runtimes.failed", { failed: failed })}</span> : undefined}
       flush
     >
       <ul className="divide-y divide-line">

@@ -14,7 +14,7 @@
 // them, so a looped step reads as fed by its latest upstream pass. Pure, so
 // tests/step-io.test.ts pins the rules.
 
-import { $t } from "@/i18n";
+import { $t, figure } from "@/i18n";
 import type { StepRecord } from "@/lib/store";
 // Pure, no node imports: this module is bundled into client components.
 import { cacheHitRate, promptCacheNote, type TokenUsage } from "@/lib/tokens";
@@ -164,7 +164,8 @@ export function stepOutputs(step: StepRecord): StepOut {
   };
 }
 
-export function fmtTokens(n: number): string {
+export const fmtTokens = (n: number): string => figure(fmtTokensPlain(n));
+function fmtTokensPlain(n: number): string {
   if (n < 1000) return String(n);
   if (n < 100_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
@@ -175,17 +176,17 @@ export function fmtTokens(n: number): string {
  *  recorded before cache reads were counted apart, 18 Oct 2026). */
 export function fmtCached(t: TokenUsage | null | undefined): string | null {
   const rate = cacheHitRate(t);
-  return rate === null ? null : $t("components.step-io-model.cached", { v0: String(Math.round(rate * 100)) });
+  return rate === null ? null : $t("components.step-io-model.cached", { v0: Math.round(rate * 100) });
 }
 
 /** "12.4k in · 3.1k out · 78% cached" — `in` is every input token the model saw. */
 export function fmtTokenLine(t: TokenUsage | null | undefined, rate: number | null = cacheHitRate(t)): string | null {
   if (!t) return null;
-  const cached = rate === null ? null : $t("components.step-io-model.cached", { v0: String(Math.round(rate * 100)) });
+  const cached = rate === null ? null : $t("components.step-io-model.cached", { v0: Math.round(rate * 100) });
   return $t("components.step-io-model.inOut", { v0: String(fmtTokens(t.input)), v1: String(fmtTokens(t.output)), v2: String(cached ? ` · ${cached}` : "") });
 }
 
-const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const grouped = (n: number) => figure(String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","));
 
 /** The hover detail: fresh, read and written input apart. */
 export function fmtTokenDetail(t: TokenUsage | null | undefined): string | null {
@@ -198,7 +199,8 @@ export function fmtTokenDetail(t: TokenUsage | null | undefined): string | null 
   );
 }
 
-export function fmtBytes(n: number): string {
+export const fmtBytes = (n: number): string => figure(fmtBytesPlain(n));
+function fmtBytesPlain(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;

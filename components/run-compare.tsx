@@ -61,7 +61,7 @@ export function RunCompare({ workspace, runId, tenant }: { workspace: string; ru
           ? c.changedFiles === null
             ? $t("components.run-compare.theyRanDifferentVersionsOfThe")
             : c.changedFiles.length
-              ? $t("components.run-compare.filesChangedBetweenThem", { v0: String(c.changedFiles.slice(0, 8).join(", ")), v1: String(c.changedFiles.length > 8 ? $t("components.run-compare.andMore", { v0: String(c.changedFiles.length - 8) }) : "") })
+              ? $t("components.run-compare.filesChangedBetweenThem", { v0: String(c.changedFiles.slice(0, 8).join(", ")), v1: String(c.changedFiles.length > 8 ? $t("components.run-compare.andMore", { v0: c.changedFiles.length - 8 }) : "") })
               : $t("components.run-compare.theyRanDifferentRevisionsWithNo")
           : $t("components.run-compare.bothRanTheSameVersionOf")}
       </p>
@@ -71,7 +71,7 @@ export function RunCompare({ workspace, runId, tenant }: { workspace: string; ru
         <ul className="mt-3 space-y-2">
           {changed.map((s) => (
             <li key={`${s.at}/${s.agent}`}>
-              <span className="font-medium text-fg">{$t("components.run-compare.step", { step: String(s.at), agent: s.agent })}</span>
+              <span className="font-medium text-fg">{$t("components.run-compare.step", { step: s.at, agent: s.agent })}</span>
               <ul className="ms-4 mt-0.5 list-disc text-fg-secondary">
                 {s.changes.map((ch) => (
                   <li key={ch} className={/^(status|new error|tool errors)/.test(ch) ? "text-danger" : ""}>{ch}</li>

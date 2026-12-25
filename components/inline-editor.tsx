@@ -15,7 +15,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { Chip } from "@foldrun/ui/react/page";
+import { Callout, Chip } from "@foldrun/ui/react/page";
+import { useShortcut } from "@/components/mod-key";
 import { useCan, useViewerId } from "@/components/role";
 import type { Vocabulary } from "@/lib/completions";
 import { SmartTextarea } from "@/components/smart-textarea";
@@ -33,6 +34,16 @@ function rememberedRead(): boolean {
     // a browser with site data blocked still gets the toggle, just not the memory
     return false;
   }
+}
+
+interface SaveFinding {
+  level: "error" | "warn" | "info";
+  rule: string;
+  /** A project file's answer; the organization's AGENTS.md says file and line. */
+  where?: string;
+  file?: string;
+  line?: number;
+  message: string;
 }
 
 // A YAML parse error names where it failed — "bad indentation of a sequence
@@ -134,11 +145,15 @@ export function InlineEditor({
   // even when the page sent none (Files): the next save is not checked
   // against the text that was there before (Codex).
   const [adopted, setAdopted] = useState(0);
+  // The texts saves made here have replaced: a refresh asked for by an earlier
+  // save may still bring one, and it is not a newer file.
+  const [replaced, setReplaced] = useState<string[]>([]);
   if (initialContent !== undefined && initialContent !== seenInitial) {
     setSeenInitial(initialContent);
+    if (replaced.length && initialContent === saved) setReplaced([]);
     // The same text back (a save's own refresh) keeps the version that save
     // recorded; only different bytes are adopted (Codex).
-    if (content === saved && initialContent !== saved) {
+    if (content === saved && initialContent !== saved && !replaced.includes(initialContent)) {
       setContent(initialContent);
       setSaved(initialContent);
       if (accountFile) setBaseSha(accountFileSha);
@@ -169,6 +184,10 @@ export function InlineEditor({
   // Keyed to the exact path and text that was refused: switching file or
   // editing it again means a fresh, checked save (Codex review).
   const [refused, setRefused] = useState<string | null>(null);
+  const saveKey = useShortcut("S");
+  // What the checks found in the file as it was last saved: the save went
+  // through, and the Checks page lists the same. Gone at the next save.
+  const [findings, setFindings] = useState<{ path: string; list: SaveFinding[] } | null>(null);
   // Past versions live in one place, the page's ••• → Versions (owner,
   // 13 Dec 2026), never under the editor. A restore there is read back here.
 
@@ -429,6 +448,7 @@ export function InlineEditor({
     setStatus($t("components.inline-editor.saving"));
     setError(null);
     setRefused(null);
+    setFindings(null);
     const res = await fetch(writeUrl, {
       method: "PUT",
       headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
@@ -442,7 +462,10 @@ export function InlineEditor({
       ),
     });
     if (res.ok) {
-      const answer = (await res.clone().json().catch(() => ({}))) as { sha256?: string };
+      const answer = (await res.clone().json().catch(() => ({}))) as { sha256?: string; content?: string; issues?: SaveFinding[] };
+      // The file as the server stored it (one final newline): that is what
+      // the hash is of. Text typed while the save was on its way stays.
+      const stored = answer.content ?? content;
       if (accountFile) setBaseSha(answer.sha256 ?? baseSha);
       if (projectFile && answer.sha256) {
         readSha.current.set(path, answer.sha256);
@@ -450,9 +473,12 @@ export function InlineEditor({
       }
       setDraftBase(undefined);
       setRestored(false);
-      setSaved(content);
-      cache.current.set(path, content); // keep the cache in step with disk
-      setStatus("saved");
+      if (saved !== null && hasInitial) setReplaced((r) => [...r, saved].filter((t) => t !== stored));
+      setSaved(stored);
+      setContent((now) => (now === content ? stored : now));
+      cache.current.set(path, stored); // keep the cache in step with disk
+      setFindings(answer.issues?.length ? { path, list: answer.issues } : null);
+      setStatus($t("components.inline-editor.saved"));
       setTimeout(() => setStatus(null), 1500);
       onSaved?.();
       router.refresh();
@@ -609,7 +635,7 @@ export function InlineEditor({
                 </Tooltip>
               </div>
             )}
-            <Tooltip label={mayWrite ? "⌘S" : $t("components.inline-editor.yourRoleIsViewerSavingNeeds")}>
+            <Tooltip label={mayWrite ? saveKey : $t("components.inline-editor.yourRoleIsViewerSavingNeeds")}>
               <span className="inline-flex">
                 <Button
                   variant="primary"
@@ -656,6 +682,19 @@ export function InlineEditor({
         );
         return toolbarTarget ? createPortal(bar, toolbarTarget) : bar;
       })()}
+      {findings?.path === path && (
+        <Callout tone={findings.list.some((f) => f.level !== "info") ? "warning" : "info"} role="status" className="mt-2 p-3 text-sm">
+          <p className="font-medium">{$t("components.inline-editor.savedWithFindings", { n: findings.list.length })}</p>
+          <ul className="mt-1 space-y-1">
+            {findings.list.map((f, i) => (
+              <li key={i} className="[overflow-wrap:anywhere]">
+                <span className="me-2 font-mono text-xs text-fg-muted">{f.where ?? `${f.file ?? path}${f.line ? `:${f.line}` : ""}`} · {f.rule}</span>
+                {f.message}
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      )}
       {/* ⌘S and the suggestions are invisible until someone tries them, so the
           hint is not decoration. Editing an account file additionally changes
           every workspace at once, and nothing else here says so — the path
@@ -663,10 +702,10 @@ export function InlineEditor({
       {!toolbarTarget && (
       <p className="mt-1.5 text-xs text-fg-subtle">
         {/^(workspace\/)?state\//.test(path)
-          ? $t("components.inline-editor.sSavesTabIndents")
+          ? $t("components.inline-editor.sSavesTabIndents", { key: saveKey })
           : isCodePath(path)
-          ? $t("components.inline-editor.sSavesTabIndentsTestRuns")
-          : $t("components.inline-editor.sSavesSuggestionsAppearAsYou")}
+          ? $t("components.inline-editor.sSavesTabIndentsTestRuns", { key: saveKey })
+          : $t("components.inline-editor.sSavesSuggestionsAppearAsYou", { key: saveKey })}
         {libraryKind && $t("components.inline-editor.sharedWithEveryWorkspace")}
       </p>
       )}

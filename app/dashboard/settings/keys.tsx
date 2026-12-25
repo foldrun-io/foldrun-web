@@ -1,8 +1,9 @@
 "use client";
 
+import { useCreditsRate } from "@/components/credits-rate";
 import { withLearnMore } from "@/components/learn-more";
 import { labelOf, ROLE_LABEL } from "@/components/value-labels";
-import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList } from "@/i18n";
+import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList, digits } from "@/i18n";
 import { keyEnvName } from "@/components/a2a-model";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
@@ -19,7 +20,7 @@ import { useCan } from "@/components/role";
 import { ASSIGNABLE, type Role } from "@/platform/permissions";
 import { Checkbox } from "@foldrun/ui/react/choice";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { usdDp } from "@/components/money";
+import { moneyAt, amountUnit, amountStep, amountToUsd, amountFromUsd } from "@/components/money";
 
 interface KeyRow {
   createdBy?: string;
@@ -68,7 +69,6 @@ const GRACE = localizedList(() => [
 ]);
 
 type Kind = "api" | "a2a";
-const usd = (n: number | null | undefined) => usdDp(n ?? 0, 2);
 
 export function ClaudeCodeSetup({ url, keyPrefix, requireCustomer }: { url: string; keyPrefix: string; requireCustomer: boolean }) {
   const env = [
@@ -95,7 +95,8 @@ const statusLineSetting = () => `"statusLine": { "type": "command", "command": "
 const STATUS_LINE_CURL = `curl -s -m 3 -H "authorization: Bearer $ANTHROPIC_AUTH_TOKEN" "$ANTHROPIC_BASE_URL/v1/usage?format=line"`;
 
 /** A gateway key's limits and spend, in one line. */
-function gatewaySpend(g: NonNullable<KeyRow["gateway"]>): string {
+function gatewaySpend(g: NonNullable<KeyRow["gateway"]>, rate: number | null): string {
+  const usd = (n: number | null | undefined) => moneyAt(n ?? 0, rate, { tenths: true });
   const parts: string[] = [];
   if (g.capUsd !== null) parts.push($t("settings.keys.spentOfCap", { spent: usd(g.spentUsd), cap: usd(g.capUsd) }));
   else parts.push($t("settings.keys.spent", { spent: usd(g.spentUsd) }));
@@ -202,6 +203,9 @@ export function KeyManager({
   const [apiModels, setApiModels] = useState(false);
   const [createdWithModels, setCreatedWithModels] = useState(false);
   const [createdRequiresCustomer, setCreatedRequiresCustomer] = useState(false);
+  // Typed in credits at the console's rate; the API takes dollars.
+  const rate = useCreditsRate();
+  const usd = (n: number | null | undefined) => moneyAt(n ?? 0, rate, { tenths: true });
   const [apiCap, setApiCap] = useState("");
   const [apiDaily, setApiDaily] = useState("");
   const [apiWallet, setApiWallet] = useState("");
@@ -239,7 +243,7 @@ export function KeyManager({
         body: JSON.stringify(
           kind === "a2a"
             ? { tenant, label, expires, purpose: "a2a", project: a2aWs, flows: a2aChosen, maxTasks: Number(maxTasks) }
-            : { tenant, label, role, expires, ...(narrow ? { projects: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiCap.trim() ? { capUsd: Number(apiCap) } : {}), ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
+            : { tenant, label, role, expires, ...(narrow ? { projects: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiCap.trim() ? { capUsd: amountToUsd(apiCap, rate) } : {}), ...(apiDaily.trim() ? { dailyUsd: amountToUsd(apiDaily, rate) } : {}), ...(apiWallet.trim() ? { walletUsd: amountToUsd(apiWallet, rate) } : {}) } : {} } : {}) },
         ),
       });
       const data = await res.json();
@@ -263,25 +267,31 @@ export function KeyManager({
     }
   };
 
-  const revoke = async (id: string) => {
+  const revoke = async (id: string, name: string) => {
     if (!(await confirm({
-      title: $t("settings.keys.revokeThisKey"),
+      title: $t("settings.keys.revokeThisKey", { name }),
       body: $t("settings.keys.clientsUsingItStopWorkingImmediately"),
       confirmLabel: $t("settings.keys.revoke"),
     }))) return;
-    await fetch("/v1/keys", {
+    setRowError(null);
+    const res = await fetch("/v1/keys", {
       method: "DELETE",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ tenant, id }),
-    });
+    }).catch(() => null);
+    if (!res?.ok) {
+      const said = (await res?.json().catch(() => null)) as { error?: string } | null | undefined;
+      setRowError({ id, message: said?.error ?? $t("settings.keys.couldNotRevokeKey") });
+      return;
+    }
     router.refresh();
   };
 
   // Delete (17 Nov 2026): a live key is revoked in the same moment; a revoked
   // or expired one just leaves the list. The audit log keeps the record.
-  const remove = async (id: string, live: boolean) => {
+  const remove = async (id: string, live: boolean, name: string) => {
     if (!(await confirm({
-      title: $t("settings.keys.deleteThisKey"),
+      title: $t("settings.keys.deleteThisKey", { name }),
       body: live ? $t("settings.keys.deleteLiveKeyBody") : $t("settings.keys.deleteRevokedKeyBody"),
       confirmLabel: $t("settings.keys.delete"),
     }))) return;
@@ -330,7 +340,7 @@ export function KeyManager({
   const saveWallet = async () => {
     if (busy || !walletEdit) return;
     // Empty: no amount of its own — the account's terms (null), never $0.
-    const amount = walletEdit.value.trim() === "" ? null : Number(walletEdit.value);
+    const amount = walletEdit.value.trim() === "" ? null : amountToUsd(walletEdit.value, rate);
     setBusy(true);
     setRowError(null);
     try {
@@ -566,13 +576,13 @@ export function KeyManager({
                           {apiLimits && (
                           <div className="flex flex-wrap items-center gap-4">
                             <label className="inline-flex items-center gap-2">
-                              {$rich("settings.keys.apiKeyModelCap", { input: $el(<Input type="number" min={0.01} step="0.01" value={apiCap} onChange={(e) => setApiCap(e.target.value)} className="w-24" />) })}
+                              {$rich("settings.keys.apiKeyModelCap", { unit: amountUnit(rate), input: $el(<Input type="number" min={amountStep(rate)} step={amountStep(rate)} value={apiCap} onChange={(e) => setApiCap(e.target.value)} className="w-24" />) })}
                             </label>
                             <label className="inline-flex items-center gap-2">
-                              {$rich("settings.keys.apiKeyModelDaily", { input: $el(<Input type="number" min={0.01} step="0.01" value={apiDaily} onChange={(e) => setApiDaily(e.target.value)} className="w-24" />) })}
+                              {$rich("settings.keys.apiKeyModelDaily", { unit: amountUnit(rate), input: $el(<Input type="number" min={amountStep(rate)} step={amountStep(rate)} value={apiDaily} onChange={(e) => setApiDaily(e.target.value)} className="w-24" />) })}
                             </label>
                             <label className="inline-flex items-center gap-2">
-                              {$rich("settings.keys.apiKeyModelWallet", { input: $el(<Input type="number" min={0} step="0.01" value={apiWallet} onChange={(e) => setApiWallet(e.target.value)} className="w-24" />) })}
+                              {$rich("settings.keys.apiKeyModelWallet", { unit: amountUnit(rate), input: $el(<Input type="number" min={0} step={amountStep(rate)} value={apiWallet} onChange={(e) => setApiWallet(e.target.value)} className="w-24" />) })}
                             </label>
                           </div>
                           )}
@@ -640,7 +650,7 @@ export function KeyManager({
       <section className="min-w-0 space-y-3">
         <div className="flex items-end justify-between gap-2 px-1">
           <h2 className="text-base font-medium text-fg">{$t("settings.keys.keys")}</h2>
-          <span className="text-sm tabular-nums text-fg-muted">{keys.length}</span>
+          <span className="text-sm tabular-nums text-fg-muted">{digits(keys.length)}</span>
         </div>
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {keys.length === 0 ? (
@@ -686,9 +696,9 @@ export function KeyManager({
                       </p>
                       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-fg-muted">
                         {k.purpose === "a2a" && k.a2a && (
-                          <Tooltip label={$t("settings.keys.theFlowsThisKeyMayCall", { workspace: String(k.a2a.workspace), maxTasks: String(k.a2a.maxTasks) })}>
+                          <Tooltip label={$t("settings.keys.theFlowsThisKeyMayCall", { workspace: String(k.a2a.workspace), maxTasks: k.a2a.maxTasks })}>
                             <span>
-                              {$t("settings.keys.open", { workspace: k.a2a.workspace, join: k.a2a.flows.join(", "), maxTasks: String(k.a2a.maxTasks) })}
+                              {$t("settings.keys.open", { workspace: k.a2a.workspace, join: k.a2a.flows.join(", "), maxTasks: k.a2a.maxTasks })}
                             </span>
                           </Tooltip>
                         )}
@@ -714,13 +724,13 @@ export function KeyManager({
                             </Tooltip>
                           ) : (
                             <Tooltip label={$t("settings.keys.whatItHasSpentAgainstIts")}>
-                              <span>{gatewaySpend(k.gateway)}</span>
+                              <span>{gatewaySpend(k.gateway, rate)}</span>
                             </Tooltip>
                           )
                         )}
                         {!k.purpose && !k.scope && k.gateway && (
                           <Tooltip label={onPlan(k) ? planHelp(k) : $t("settings.keys.apiKeyModelAccessRow")}>
-                            <span>{$t("settings.keys.modelsColon", { spend: onPlan(k) ? planLine(k) : gatewaySpend(k.gateway) })}</span>
+                            <span>{$t("settings.keys.modelsColon", { spend: onPlan(k) ? planLine(k) : gatewaySpend(k.gateway, rate) })}</span>
                           </Tooltip>
                         )}
                         {!k.scope && k.purpose !== "a2a" && k.purpose !== "gateway" && (
@@ -773,7 +783,7 @@ export function KeyManager({
                             <dd className="inline">
                               {walletEdit?.id === k.id ? (
                                 <span className="inline-flex flex-wrap items-center gap-2">
-                                  <Input type="number" min={0} step={0.01} value={walletEdit.value} onChange={(e) => setWalletEdit({ id: k.id, value: e.target.value })} className="w-32" aria-label={$t("settings.keys.theMostBoughtCreditsMayPay")} />
+                                  <Input type="number" min={0} step={amountStep(rate)} value={walletEdit.value} onChange={(e) => setWalletEdit({ id: k.id, value: e.target.value })} className="w-32" aria-label={$t("settings.keys.theMostBoughtCreditsMayPay", { unit: amountUnit(rate) })} />
                                   <Button size="sm" disabled={busy} onClick={() => void saveWallet()}>{$t("settings.keys.save")}</Button>
                                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setWalletEdit(null)}>{$t("settings.keys.cancel")}</Button>
                                 </span>
@@ -781,7 +791,7 @@ export function KeyManager({
                                 <>
                                   {k.gateway.walletUsd === null || k.gateway.walletUsd === undefined ? $t("settings.keys.accountTerms") : k.gateway.walletUsd ? usd(k.gateway.walletUsd) : $t("settings.keys.walletBudgetPlanOnly", { amount: usd(0) })}
                                   {!scoped && (
-                                    <button type="button" disabled={busy} onClick={() => setWalletEdit({ id: k.id, value: k.gateway?.walletUsd === null || k.gateway?.walletUsd === undefined ? "" : String(k.gateway.walletUsd) })} className="ms-2 text-fg-secondary underline decoration-line underline-offset-2 hover:text-fg">
+                                    <button type="button" disabled={busy} onClick={() => setWalletEdit({ id: k.id, value: k.gateway?.walletUsd === null || k.gateway?.walletUsd === undefined ? "" : amountFromUsd(k.gateway.walletUsd, rate) })} className="ms-2 text-fg-secondary underline decoration-line underline-offset-2 hover:text-fg">
                                       {$t("settings.keys.changeWalletBudget")}
                                     </button>
                                   )}
@@ -904,11 +914,11 @@ export function KeyManager({
                           </Button>
                         )}
                         {!k.revokedAt && (
-                          <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => revoke(k.id)}>
+                          <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => revoke(k.id, k.label)}>
                             {$t("settings.keys.revoke")}
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => remove(k.id, !k.revokedAt && !expired)}>
+                        <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => remove(k.id, !k.revokedAt && !expired, k.label)}>
                           {$t("settings.keys.delete")}
                         </Button>
                       </div>

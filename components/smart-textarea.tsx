@@ -101,6 +101,16 @@ export function SmartTextarea({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
+  // Text put in from outside while the box has the caret (a save's answer, a
+  // version taken over) sends a textarea's caret to the end: it goes back to
+  // where the person had it. Their own typing arrives here as `typed`.
+  const typed = useRef(value);
+  const caretAt = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && value !== typed.current && caretAt.current && document.activeElement === el) el.setSelectionRange(...caretAt.current);
+    typed.current = value;
+  }, [value]);
   const fetched = useVocabulary(vocabulary ? undefined : workspace, tenant);
   const loaded = vocabulary ?? fetched;
   const vocab = models ? { ...loaded, models } : loaded;
@@ -228,13 +238,18 @@ export function SmartTextarea({
         rows={rows ?? Math.min(28, Math.max(10, value.split("\n").length + 2))}
         spellCheck={false}
         onChange={(e) => {
+          typed.current = e.target.value;
+          caretAt.current = [e.target.selectionStart, e.target.selectionEnd];
           onChange(e.target.value);
           refresh(e.target.value, e.target.selectionStart, e.target.selectionEnd, true);
         }}
         onClick={(e) => refresh(e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, true)}
         // Every other caret move (arrows, Home/End, a drag) re-asks an open
         // list. The list's own ↑/↓ are taken before they move the caret.
-        onSelect={(e) => refresh(e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, false)}
+        onSelect={(e) => {
+          caretAt.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
+          refresh(e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, false);
+        }}
         // Leaving the box closes it; the list's own buttons act on mousedown,
         // before this blur, so picking one still works.
         onBlur={() => setCtx(null)}

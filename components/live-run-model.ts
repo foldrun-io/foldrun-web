@@ -130,7 +130,7 @@ export function newer<T extends Pick<RunRecord, "status" | "steps">>(held: T, in
 export function tabTitle(run: Pick<RunRecord, "status" | "steps" | "flow" | "stopRequested">, appName = "foldrun"): string {
   const total = run.steps.length;
   const idx = activeStep(run);
-  const where = idx >= 0 ? $t("components.live-run-model.step", { v0: String(idx + 1), total: String(total) }) : "";
+  const where = idx >= 0 ? $t("components.live-run-model.step", { v0: idx + 1, total: total }) : "";
   const glyph =
     run.status === "completed" ? "✓" :
     run.status === "failed" ? (run.stopRequested ? "■" : "✗") :

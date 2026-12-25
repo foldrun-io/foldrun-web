@@ -1,5 +1,5 @@
 import { withLearnMore } from "@/components/learn-more";
-import { $t, localized, localizedList } from "@/i18n";
+import { $t, localized, localizedList, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { listFlows, type FlowInfo } from "@/lib/store";
 import { summariseTriggers, readTriggerEvents, type TriggerOutcome } from "@/lib/trigger-log";
@@ -142,7 +142,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
         kind: <Tag>{kind}</Tag>,
         ran: s ? (
           <span className="tabular-nums">
-            {$t("workspace.triggers-page.of", { started: String(s.started), fired: String(s.fired) })}
+            {$t("workspace.triggers-page.of", { started: s.started, fired: s.fired })}
           </span>
         ) : (
           <span className="text-fg-subtle">{$t("workspace.triggers-page.nothingFired")}</span>
@@ -152,7 +152,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
             <span className="inline-flex items-center gap-1.5">
               <Outcome outcome={top.outcome} />
               <span className="text-fg-muted">
-                ×{top.count}
+                ×{digits(top.count)}
                 {s!.dropped.length > 1 ? ` +${s!.dropped.length - 1}` : ""}
               </span>
             </span>
@@ -172,10 +172,10 @@ export async function Triggers({ workspace, tenant, since, activity }: {
           name={t.name}
           sub={t.line}
           status={!s ? "idle" : heldBack > 0 && s.started === 0 ? "error" : "live"}
-          statusLabel={s ? $t("workspace.triggers-page.ofBecameRuns", { started: String(s.started), fired: String(s.fired) }) : $t("workspace.triggers-page.nothingFired")}
+          statusLabel={s ? $t("workspace.triggers-page.ofBecameRuns", { started: s.started, fired: s.fired }) : $t("workspace.triggers-page.nothingFired")}
           lines={[
-            <><Zap /><span className="truncate">{s ? $t("workspace.triggers-page.firedRan", { fired: String(s.fired), started: String(s.started) }) : $t("workspace.triggers-page.nothingFiredInThisWindow")}</span></>,
-            ...(top ? [<><Hand /><span className="truncate">{$t("workspace.triggers-page.heldBack", { label: REASON[top.outcome]?.label ?? top.outcome, count: String(top.count) })}</span></>] : []),
+            <><Zap /><span className="truncate">{s ? $t("workspace.triggers-page.firedRan", { fired: s.fired, started: s.started }) : $t("workspace.triggers-page.nothingFiredInThisWindow")}</span></>,
+            ...(top ? [<><Hand /><span className="truncate">{$t("workspace.triggers-page.heldBack", { label: REASON[top.outcome]?.label ?? top.outcome, count: top.count })}</span></>] : []),
             ...(next ? [<><Clock3 /><span className="truncate">{$t("workspace.triggers-page.next2", { next: next })}</span></>] : held ? [<><Clock3 /><span className="truncate text-warning">{onHold()}</span></>] : []),
           ]}
         />
@@ -271,7 +271,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
                   <li key={`${d.flow}:${d.outcome}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">
                     <span className="min-w-0 truncate text-sm font-medium text-fg">{d.flow}</span>
                     <Outcome outcome={d.outcome} />
-                    <span className="text-sm tabular-nums text-fg-muted">×{d.count}</span>
+                    <span className="text-sm tabular-nums text-fg-muted">×{digits(d.count)}</span>
                     {REASON[d.outcome]?.key && <Tag mono>{REASON[d.outcome].key}</Tag>}
                     {d.detail && (
                       <Tooltip label={d.detail}>

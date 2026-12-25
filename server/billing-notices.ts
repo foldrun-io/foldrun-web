@@ -5,8 +5,9 @@
 
 import type { Alert } from "@/components/overview-model";
 
-/** The balance to show (null when it cannot stop a run) and its alert. */
-export async function walletNotice(_tenant: string, _qs: string, _wide?: boolean): Promise<{ balanceUsd: number | null; alert: Alert | null } | null> {
+/** The balance to show (null when it cannot stop a run), its alert, and what
+ *  the wallet spent today and in seven days (null: not this viewer's to see). */
+export async function walletNotice(_tenant: string, _qs: string, _wide?: boolean): Promise<{ balanceUsd: number | null; alert: Alert | null; spent: { todayUsd: number; weekUsd: number } | null } | null> {
   return null;
 }
 

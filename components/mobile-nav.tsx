@@ -123,12 +123,7 @@ export function StatusFooter({ statusPage }: { statusPage?: string | null }) {
           <span className="size-2 rounded-full bg-emerald-500" aria-hidden />
           {$t("components.mobile-nav.systemStatus")}
         </a>
-      ) : (
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-gray-300" aria-hidden />
-          {$t("components.mobile-nav.systemStatus")}
-        </span>
-      )}
+      ) : null}
       <Link href="/dashboard/whats-new" className={cn("ms-auto font-mono hover:text-fg")}>
         {$t("components.mobile-nav.foldrun", { version: version })}
       </Link>

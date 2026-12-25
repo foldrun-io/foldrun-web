@@ -4,7 +4,7 @@
 // minimal. Reorder steps by dragging, toggle ∥ (parallel with the step
 // above) and ? (optional), then save — the flow's markdown is regenerated.
 
-import { $t } from "@/i18n";
+import { $t, digits } from "@/i18n";
 import { useState } from "react";
 import { GripVertical, Plus, X } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
@@ -152,8 +152,8 @@ export function FlowPanel({
                   <GripVertical className="size-4" aria-hidden />
                 </span>
               </Tooltip>
-              <span className="w-5 shrink-0 text-center text-xs tabular-nums text-fg-muted">{groupOf[i]}</span>
-              <Select searchable size="sm" value={s.agent} onChange={(e) => update(i, { agent: e.target.value })} aria-label={$t("workspace.graph-flow-panel.agentForStep", { v0: String(i + 1) })} className="min-w-0 flex-1">
+              <span className="w-5 shrink-0 text-center text-xs tabular-nums text-fg-muted">{digits(groupOf[i])}</span>
+              <Select searchable size="sm" value={s.agent} onChange={(e) => update(i, { agent: e.target.value })} aria-label={$t("workspace.graph-flow-panel.agentForStep", { v0: i + 1 })} className="min-w-0 flex-1">
                 {agents.map((a) => (
                   <option key={a} value={a}>
                     {a}
@@ -205,7 +205,7 @@ export function FlowPanel({
               value={s.instruction}
               onChange={(e) => update(i, { instruction: e.target.value })}
               placeholder="instruction"
-              aria-label={$t("workspace.graph-flow-panel.instructionForStep", { v0: String(i + 1) })}
+              aria-label={$t("workspace.graph-flow-panel.instructionForStep", { v0: i + 1 })}
               className="h-8 text-[13px]"
             />
           </li>
