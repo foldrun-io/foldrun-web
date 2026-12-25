@@ -8,9 +8,9 @@ const CHANNEL = "foldrun-account";
 // a reload there would cancel the navigation that is taking it away.
 let leaving = false;
 
-/** Load `path` in the organization the session has just moved to, and tell the
- *  person's other tabs, which reload. */
-export function leaveFor(path: string): void {
+/** Load `path` as a new document after the session moved or ended, and tell the
+ *  person's other tabs, which reload. `replace`: this page leaves the history. */
+export function leaveFor(path: string, { replace = false }: { replace?: boolean } = {}): void {
   leaving = true;
   // Still here, it is an ordinary page again: the person chose to stay with
   // their unsaved text, or came back to it from the browser's page cache.
@@ -26,7 +26,19 @@ export function leaveFor(path: string): void {
     channel.postMessage("moved");
     channel.close();
   }
-  window.location.assign(new URL(path, window.location.origin).href);
+  const to = new URL(path, window.location.origin).href;
+  if (replace) window.location.replace(to);
+  else window.location.assign(to);
+}
+
+/** Sign out here and in every tab of this browser. A new document, never a
+ *  router push: the router keeps the pages it has drawn, and Back showed them
+ *  to a browser that was signed out (25 Dec 2026). */
+export async function signOut(): Promise<void> {
+  const res = await fetch("/v1/auth/logout", { method: "POST" }).catch(() => null);
+  // Not signed out: the page as it stands, not a sign-in page that says otherwise.
+  if (!res?.ok) return window.location.reload();
+  leaveFor("/login", { replace: true });
 }
 
 /** This tab is on its way to another page already. */

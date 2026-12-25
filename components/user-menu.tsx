@@ -7,7 +7,7 @@
 import { dashboardJson } from "@/components/dashboard-response";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LogOut, Monitor, Moon, Settings, Sparkles, Sun, User, BarChart3, Activity } from "lucide-react";
 import { Avatar } from "./avatar";
@@ -16,7 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { THEMES, type Theme } from "./theme-model";
 import { LanguageMenuItems } from "./language-switch";
-import { isLeaving, onSessionMoved } from "./open-organization";
+import { signOut } from "./open-organization";
 import { ROLE_LABEL } from "./value-labels";
 import { useMyInvites } from "./my-invites";
 
@@ -29,7 +29,6 @@ function currentTheme(): Theme {
 }
 
 export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
-  const router = useRouter();
   const params = useSearchParams();
   const tenantParam = params.get("tenant") ?? "default";
   const qs = tenantParam !== "default" ? `?tenant=${tenantParam}` : "";
@@ -41,29 +40,12 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   const [invites] = useMyInvites();
 
   useEffect(() => {
-    // The cookie is every tab's, and a session is for one account (FOL-464).
-    // When another tab moves it, this page is showing an account its next
-    // click would no longer act in: it reloads, at once when the other tab
-    // says so, and when it is looked at again otherwise.
-    let shown: string | undefined;
-    const look = (first: boolean) =>
-      fetch("/v1/auth/session")
-        .then((r) => (r.ok ? dashboardJson(r) : {}))
-        .then((d: { user?: typeof who }) => {
-          if (first) {
-            shown = d.user?.tenant;
-            setWho(d.user ?? {});
-          } else if (shown && d.user?.tenant && d.user.tenant !== shown && !isLeaving()) window.location.reload();
-        })
-        .catch(() => {});
-    void look(true);
-    const onFocus = () => document.visibilityState === "visible" && void look(false);
-    document.addEventListener("visibilitychange", onFocus);
-    const stop = onSessionMoved(() => window.location.reload());
-    return () => {
-      document.removeEventListener("visibilitychange", onFocus);
-      stop();
-    };
+    // Who is signed in. A session that ends or moves while this page is open
+    // is account-guard.tsx's.
+    fetch("/v1/auth/session")
+      .then((r) => (r.ok ? dashboardJson(r) : {}))
+      .then((d: { user?: typeof who }) => setWho(d.user ?? {}))
+      .catch(() => {});
   }, []);
 
   // The same save the Appearance card makes: paint at once, keep it with
@@ -193,10 +175,7 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
         <LanguageMenuItems />
         <MenuSeparator />
         <MenuItem
-          onSelect={async () => {
-            await fetch("/v1/auth/logout", { method: "POST" }).catch(() => {});
-            router.push("/login");
-          }}
+          onSelect={() => void signOut()}
         >
           <LogOut />
           {$t("components.user-menu.signOut")}

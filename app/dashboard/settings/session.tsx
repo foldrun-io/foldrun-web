@@ -1,23 +1,14 @@
 "use client";
 
-// The sign-out button. A form-less POST and a hard refresh — the proxy does
-// the rest by bouncing the next dashboard request to /login.
+// The sign-out button.
 
 import { $t } from "@/i18n";
-import { useRouter } from "next/navigation";
+import { signOut } from "@/components/open-organization";
 import { buttonVariants } from "@foldrun/ui/react/button";
 
 export function SignOutButton() {
-  const router = useRouter();
   return (
-    <button
-      onClick={async () => {
-        await fetch("/v1/auth/logout", { method: "POST" });
-        router.push("/login");
-        router.refresh();
-      }}
-      className={buttonVariants({ variant: "secondary" })}
-    >
+    <button onClick={() => void signOut()} className={buttonVariants({ variant: "secondary" })}>
       {$t("settings.session.signOut")}
     </button>
   );

@@ -102,7 +102,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <RoleProvider role={role} accountWide={accountWide} seesTokens={seesTokens} viewerId={session?.id ?? ""}>
     <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
-    {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}
+    {session && <AccountGuard account={tenant} as={session.id} support={Boolean(session.viewAs)} />}
     {session?.viewAs && <SupportBanner account={tenant} expiresAt={session.viewAs.expiresAt} reason={session.viewAs.reason} />}
     <TooltipProvider delayDuration={250}>
     <ShellDataProvider account={tenant} plan={plan} accountAvatar={avatarUrl(tenant, "account", tenant)}>
