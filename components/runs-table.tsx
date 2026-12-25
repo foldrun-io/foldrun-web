@@ -32,8 +32,11 @@ export type RunRow = RunRecord & { workspace: string };
 
 const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
 
+/** Tokens used, before any charge: in credits where the install sells them, else dollars to four places. */
+const spent = (usd: number) => (creditsRate() ? moneyShortAt(usd, creditsRate()) : `$${usd.toFixed(4)}`);
+
 /** `chargedUsd`: what these runs were charged (server/run-charges.ts), shown
- *  in credits; without it, the token cost they used, in dollars. */
+ *  in credits; without it, the token cost they used. */
 export function RunStats({ runs, chargedUsd }: { runs: RunRow[]; chargedUsd?: number }) {
   // The one count every surface shows (core outcome.ts, FOL-54): "Completed"
   // is ran-to-the-end-without-failing over completed + failed (stopped runs
@@ -58,7 +61,7 @@ export function RunStats({ runs, chargedUsd }: { runs: RunRow[]; chargedUsd?: nu
     { label: $t("components.runs-table.typicalDuration"), value: typical === null ? "—" : figure(`${typical.toFixed(1)}s`) },
     chargedUsd !== undefined
       ? { label: $t("components.runs-table.charged"), value: moneyShortAt(chargedUsd, creditsRate()) }
-      : { label: $t("components.runs-table.totalSpend"), value: `$${runs.reduce((s, r) => s + runCost(r), 0).toFixed(4)}` },
+      : { label: $t("components.runs-table.totalSpend"), value: spent(runs.reduce((s, r) => s + runCost(r), 0)) },
     { label: $t("components.runs-table.runningNow"), value: runs.filter((r) => r.status === "running").length },
   ];
   return <SummaryCard className="mb-6" items={items.map((it) => ({ label: it.label, value: <span className="tabular-nums">{it.value}</span> }))} />;
@@ -204,7 +207,7 @@ export function RunsTable({
                         </Tooltip>
                       ) : (
                         <span className="block truncate text-xs text-fg-muted">
-                          {$t("components.runs-table.ofStep", { kind: kind, done: done, length: r.steps.length })}
+                          {$t("components.runs-table.ofStep", { kind: labelOf(TARGET_KIND_LABEL, kind), done: done, length: r.steps.length })}
                         </span>
                       )}
                     </span>
@@ -258,7 +261,7 @@ export function RunsTable({
                       </span>
                     </Tooltip>
                   ) : (
-                    `$${runCost(r).toFixed(4)}`
+                    spent(runCost(r))
                   )}
                 </td>
                 {/* Above the row's stretched link, or the overlay swallows

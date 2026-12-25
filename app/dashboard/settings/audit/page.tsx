@@ -6,7 +6,7 @@
 // admins who can see the whole account.
 
 import { withLearnMore } from "@/components/learn-more";
-import { $el, $rich, $t, localizedList } from "@/i18n";
+import { $el, $rich, $t, figure, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Download, ScrollText } from "lucide-react";
 import { viewerRole, viewerScope } from "@/server/users";
 import { LocalTime } from "@/components/local-time";
+import { utcStamp } from "@/components/dates";
 import { can } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
 import { listWorkspaces } from "@/lib/store";
@@ -49,13 +50,13 @@ function describe(e: AuditEntry): string {
   const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
   switch (e.action) {
     case "support.viewed":
-      return $t("settings.audit-page.supportViewedYourAccountReadOnly", { v0: String(s("until").slice(11, 16)), v1: String(s("reason")) });
+      return $t("settings.audit-page.supportViewedYourAccountReadOnly", { v0: figure(s("until").slice(11, 16)), v1: String(s("reason")) });
     case "support.ended":
       return $t("settings.audit-page.supportSViewEnded", { v0: String(s("reason")) });
     case "apikey.created":
-      return `${s("label")} (${s("prefix")}…) · ${s("role") || "editor"}${s("expiresAt") ? $t("settings.audit-page.expires", { v0: String(s("expiresAt").slice(0, 10)) }) : $t("settings.audit-page.neverExpires")}${s("via") ? $t("settings.audit-page.via", { v0: String(s("via")) }) : ""}`;
+      return `${s("label")} (${s("prefix")}…) · ${s("role") || "editor"}${s("expiresAt") ? $t("settings.audit-page.expires", { v0: utcStamp(s("expiresAt")) }) : $t("settings.audit-page.neverExpires")}${s("via") ? $t("settings.audit-page.via", { v0: String(s("via")) }) : ""}`;
     case "apikey.rotated":
-      return $t("settings.audit-page.newReplacesWhichEndsUtc", { v0: String(s("label")), v1: String(s("prefix")), v2: String(s("replacesPrefix")), v3: String(s("oldEndsAt").slice(0, 16).replace("T", " ")) });
+      return $t("settings.audit-page.newReplacesWhichEndsUtc", { v0: String(s("label")), v1: String(s("prefix")), v2: String(s("replacesPrefix")), v3: utcStamp(s("oldEndsAt"), true) });
     case "apikey.revoked":
     case "apikey.deleted":
       return `${s("label")} (${s("prefix")}…)`;

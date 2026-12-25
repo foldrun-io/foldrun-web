@@ -94,6 +94,8 @@
     "agents": "ایجنت‌ها",
     "anAgentIsAFolderUnder": "برای این {@workspace.one} ایجنت بسازید، وارد کنید یا مستقر کنید.",
     "importZip": "درون‌ریزی .zip",
+    "comma": "، ",
+    "inFlows": "در {flows}",
     "inNoFlow": "در هیچ فلویی نیست",
     "lastRun": "آخرین اجرا",
     "model": "مدل",
