@@ -2350,6 +2350,30 @@
       "webapp-testing": "آزمودن وب‌اپ در مرورگر واقعی با Playwright"
     }
   },
+  "kit-words": {
+    "cancel": "لغو",
+    "confirm": "تأیید",
+    "close": "بستن",
+    "clear": "پاک کردن",
+    "hide": "پنهان کردن",
+    "search": "جست‌وجو…",
+    "noMatch": "چیزی پیدا نشد.",
+    "view": "نما",
+    "table": "جدول",
+    "cards": "کارت‌ها",
+    "name": "نام",
+    "actions": "کارها",
+    "sections": "بخش‌ها",
+    "previousMonth": "ماه قبل",
+    "nextMonth": "ماه بعد",
+    "dateAndTime": "تاریخ و زمان",
+    "time": "زمان",
+    "copyThisLink": "این لینک را کپی کنید",
+    "link": "لینک",
+    "done": "انجام شد",
+    "choose": "انتخاب کنید…",
+    "pickADate": "انتخاب تاریخ"
+  },
   "list-text": {
     "range": "{from}–{to} از {total}",
     "total": "{total} در کل",

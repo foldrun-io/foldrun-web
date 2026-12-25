@@ -2350,6 +2350,30 @@
       "webapp-testing": "Test a web app in a real browser with Playwright"
     }
   },
+  "kit-words": {
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "close": "Close",
+    "clear": "Clear",
+    "hide": "Hide",
+    "search": "Search…",
+    "noMatch": "Nothing matches.",
+    "view": "View",
+    "table": "Table",
+    "cards": "Cards",
+    "name": "Name",
+    "actions": "Actions",
+    "sections": "Sections",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "dateAndTime": "Date and time",
+    "time": "Time",
+    "copyThisLink": "Copy this link",
+    "link": "Link",
+    "done": "Done",
+    "choose": "Choose…",
+    "pickADate": "Pick a date"
+  },
   "list-text": {
     "range": "{from}–{to} of {total}",
     "total": "{total} total",
