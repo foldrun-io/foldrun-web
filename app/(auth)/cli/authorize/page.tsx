@@ -6,9 +6,11 @@ import { CliAuthorize } from "./authorize";
 import { logCliLoginOpened } from "@/server/cli-login";
 
 import { requestLocale } from "@/server/locale";
-export async function generateMetadata() {
+/** `from=desktop`: Claude Desktop's sign-in, which is no CLI. The tab says what the page's heading does. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ from?: string | string[]; request?: string | string[] }> }) {
   await requestLocale();
-  return { title: $t("auth.cli-authorize-page.signInTheCli") };
+  const { from, request } = await searchParams;
+  return { title: from === "desktop" && !request ? $t("auth.cli-authorize-page.desktopSignIn") : $t("auth.cli-authorize-page.signInTheCli") };
 }
 
 // `foldrun login` sent the person here with a code in the URL. The page

@@ -176,14 +176,14 @@ export function CliAuthorize() {
     return (
       <>
         <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.denied")}</h1>
-        <p className="text-sm text-fg-tertiary">{$t("auth.cli-authorize-authorize.theTerminalWasToldNoNothing")}</p>
+        <p className="text-sm text-fg-tertiary">{doneDesktop ? $t("auth.cli-authorize-authorize.desktopDenied") : $t("auth.cli-authorize-authorize.theTerminalWasToldNoNothing")}</p>
       </>
     );
   }
 
   return (
     <>
-      <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.signInTheCli")}</h1>
+      <h1 className="mb-1 text-xl font-semibold text-fg">{desktop && !appRequest ? $t("auth.cli-authorize-authorize.desktopSignIn") : $t("auth.cli-authorize-authorize.signInTheCli")}</h1>
       <p className="mb-6 text-sm text-fg-muted">
         {appRequest
           ? paste
@@ -213,7 +213,7 @@ export function CliAuthorize() {
       </Field>}
 
       {request === null && whole && (
-        <p className="mt-3 text-sm text-danger">{$rich("auth.cli-authorize-authorize.noSignInRequestHasThat", { span: (chunks) => <span className="font-mono">{chunks}</span> })}</p>
+        <p className="mt-3 text-sm text-danger">{desktop ? $t("auth.cli-authorize-authorize.desktopNoRequest") : $rich("auth.cli-authorize-authorize.noSignInRequestHasThat", { span: (chunks) => <span className="font-mono">{chunks}</span> })}</p>
       )}
 
       {request && (
