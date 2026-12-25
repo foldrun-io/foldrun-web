@@ -98,3 +98,19 @@ test("a bound MFA secret opens only for its own person; the old form still opens
     delete process.env.FOLDRUN_VAULT_WRITE_BOUND;
   }
 });
+
+test("a two-step code typed on a Persian or Arabic keyboard signs in", async () => {
+  const mfaVerify = await import("../app/v1/auth/mfa/verify/route.ts");
+  const { CHALLENGE_TTL_MS } = await import("../server/auth-tokens.ts");
+  const { totp, hashBackup } = await import("../server/totp.ts");
+  const u = await createUser("digits@reset.test", "an old password long enough 9", "reset-digits", { request: "free" });
+  await setEmailVerified(u.id);
+  await setMfa(u.id, { secret: "JBSWY3DPEHPK3PXP", backupHashes: [hashBackup("ab12-cd34ef")] });
+  const now = (await findUserById(u.id))!;
+  const say = (code: string) => mfaVerify.POST(new NextRequest("http://x/v1/auth/mfa/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: mintToken("mfa-challenge", { u: u.id, h: hashFingerprint(now.hash) }, CHALLENGE_TTL_MS), code }) }));
+  const as = (digits: string, zero: number) => digits.replace(/[0-9]/g, (d) => String.fromCharCode(zero + Number(d)));
+  assert.equal((await say(as(totp("JBSWY3DPEHPK3PXP"), 0x06f0))).status, 200, "Persian");
+  assert.equal((await say(as(totp("JBSWY3DPEHPK3PXP"), 0x0660))).status, 200, "Arabic");
+  assert.equal((await say(as("ab12-cd34ef", 0x06f0))).status, 200, "a backup code's digits too");
+  assert.equal((await say("۰۰۰")).status, 401, "a wrong one is still wrong");
+});

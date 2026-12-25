@@ -20,6 +20,7 @@ import { tx, orm, users as usersTable, contactCodes, and, eq, lt, ne, sql } from
 import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { CODE_MS } from "@/server/code-lifetime";
 import type { Brand } from "@/platform/team-brand";
+import { asciiDigits } from "./phone-numbers.ts";
 
 export const RESEND_MS = 30_000;
 export const MAX_WRONG = 3;
@@ -102,8 +103,8 @@ async function check(purpose: Purpose, binding: string, given: { email?: string 
     if (!row.sent || row.expiresAt.getTime() <= now || (!row.emailDigest && !row.phoneDigest)) return { ok: false, reason: "expired" };
     // The codes are for the address and number they went to, and no other.
     if ((row.email ?? null) !== (given.email ?? null) || (row.phone ?? null) !== (given.phone ?? null)) return { ok: false, reason: "other" };
-    const ec = String(given.emailCode ?? "").replace(/\s/g, "");
-    const pc = String(given.phoneCode ?? "").replace(/\s/g, "");
+    const ec = asciiDigits(String(given.emailCode ?? "")).replace(/\s/g, "");
+    const pc = asciiDigits(String(given.phoneCode ?? "")).replace(/\s/g, "");
     const emailOk = !row.email || (/^\d{6}$/.test(ec) && same(contactDigest(purpose, binding, "email", row.email, ec), row.emailDigest));
     const phoneOk = !row.phone || (/^\d{6}$/.test(pc) && same(contactDigest(purpose, binding, "phone", row.phone, pc), row.phoneDigest));
     if (emailOk && phoneOk) {

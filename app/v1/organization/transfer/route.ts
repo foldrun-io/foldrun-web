@@ -17,6 +17,7 @@ import { verifyTotp, hashBackup } from "@/server/totp";
 import { refuseWhenLimited, clearLimit } from "@/server/limits";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
+import { asciiDigits } from "@/server/phone-numbers";
 
 const LIMIT = { limit: 6, windowSec: 15 * 60 };
 
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
     const me = await findUserById(actor.id);
     if (!me) throw new ApiError("sign in first", 401);
     if (me.mfaSecret) {
-      const code = typeof body.code === "string" ? body.code.trim() : "";
+      const code = typeof body.code === "string" ? asciiDigits(body.code.trim()) : "";
       if (!code) throw new ApiError("two-step sign-in is on — add a code from your app, or a backup code", 400);
       const ok = verifyTotp(openString(me.mfaSecret, mfaBinding(me.id)), code) || (await consumeBackupCode(me.id, hashBackup(code)));
       if (!ok) throw new ApiError("that code is not right", 401);

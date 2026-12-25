@@ -11,6 +11,7 @@ import { audit } from "@/server/audit";
 import { refuseWhenLimited, clearLimit } from "@/server/limits";
 import { sendFactorNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
+import { asciiDigits } from "@/server/phone-numbers";
 
 // Six in five minutes — the same window the MFA code itself gets. Without
 // it, a six-digit code here could be tried at the rate the box allowed.
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
     const body = (await jsonObject(req, { optional: true })) as { password?: string; code?: string };
     if (!(await verifyPassword(me.email, String(body.password ?? "")))) throw new ApiError("wrong password", 401);
     if (!me.mfaSecret) throw new ApiError("the second factor is not on", 409);
-    const code = String(body.code ?? "").trim();
+    const code = asciiDigits(String(body.code ?? "").trim());
     const ok = verifyTotp(openString(me.mfaSecret, mfaBinding(me.id)), code) || (await consumeBackupCode(me.id, hashBackup(code)));
     if (!ok) throw new ApiError("that code is not right", 401);
     await clearLimit(`mfa-disable:${me.id}`);
