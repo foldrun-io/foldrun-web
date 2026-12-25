@@ -28,6 +28,14 @@ export function longDate(iso: string): string {
   return `${d.getUTCDate()} ${SHORT[d.getUTCMonth()]}`;
 }
 
+/** "2026-12-25", or with its time "2026-12-25 14:30" — an instant in a log line, UTC. Jalali on a Persian page. */
+export function utcStamp(iso: string, time = false): string {
+  const fa = cal();
+  const d = new Date(iso);
+  if (!fa || Number.isNaN(d.getTime())) return iso.slice(0, time ? 16 : 10).replace("T", " ");
+  return new Intl.DateTimeFormat(fa, { year: "numeric", month: "numeric", day: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}), timeZone: "UTC" }).format(d);
+}
+
 /** "12/25" — a day under a chart, from "2026-12-25". Jalali on a Persian page. */
 export function dayTick(day: string): string {
   if (cal()) return new Intl.DateTimeFormat(cal(), { month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));

@@ -94,6 +94,8 @@
     "agents": "Agents",
     "anAgentIsAFolderUnder": "Create, import, or deploy agents to this {@workspace.one}.",
     "importZip": "Import .zip",
+    "comma": ", ",
+    "inFlows": "in {flows}",
     "inNoFlow": "in no flow",
     "lastRun": "Last run",
     "model": "Model",

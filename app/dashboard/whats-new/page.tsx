@@ -14,6 +14,7 @@ import { releases, versionInfo, type Release, type NoteLine } from "@/server/rel
 import { ComponentTable, VersionFacts, componentName } from "@/components/version-table";
 import { apiChangelog, type ApiChangelog } from "@/server/api-version";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { LocalTime } from "@/components/local-time";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -28,8 +29,6 @@ const GROUPS: { key: keyof NonNullable<Release["notes"]>; title: string }[] = lo
   { key: "docs", title: $t("whats-new.page.docs") },
   { key: "other", title: $t("whats-new.page.other") },
 ]);
-
-const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null);
 
 function Line({ n }: { n: NoteLine }) {
   return (
@@ -65,7 +64,7 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
           {current && <Chip tone="good">{$t("whats-new.page.running")}</Chip>}
         </h2>
         <p className="text-sm text-fg-muted">
-          {day(r.released_at)}
+          {r.released_at && <LocalTime iso={r.released_at} />}
           {r.previous && <>{" "}{$rich("whats-new.page.since", { previous: r.previous, a: (chunks) => <a href={`#${r.previous}`} className="font-mono underline underline-offset-2">{chunks}</a> })}</>}
         </p>
       </div>
