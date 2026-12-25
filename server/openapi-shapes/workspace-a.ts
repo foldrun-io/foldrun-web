@@ -346,7 +346,7 @@ export const SHAPES: Record<string, Shape> = {
         snapshotId: str(),
         reason: { type: "string", enum: ["in_use", "shared_current", "moving", "delete_failed"], description: "in_use: a run that has not ended works on it; shared_current: the shared session's code, or sent in the last hour while a shared turn runs; moving: a project of the organization is being moved; delete_failed: the store did not answer, ask again" },
       }), "with before: the ones that matched and stayed (with id a kept one is a 409 or 503)"),
-      more: { ...bool, description: "with before: more match than one call deletes (500); ask again" },
+      more: { ...bool, description: "with before: more match than one call deletes (100), or the store stopped answering; ask again" },
     }),
   },
   "POST /v1/projects/{project}/snapshots": {

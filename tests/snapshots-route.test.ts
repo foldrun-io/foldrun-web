@@ -146,7 +146,7 @@ test("delete: an editor, by id or before a moment, never by accident all of them
   const byId = `?id=${sent.sha256}`;
   assert.equal((await ask("DELETE", "desk", viewer, byId)).status, 403);
   assert.equal((await ask("DELETE", "desk", otherOnly, byId)).status, 403);
-  for (const bad of ["", "?id=", "?before=", "?id=abc", "?before=yesterday", "?before=2026-12-10", `${byId}&before=2026-12-10T00:00:00Z`])
+  for (const bad of ["", "?id=", "?before=", "?id=abc", "?before=yesterday", "?before=2026-12-10", "?before=2026-02-30T00:00:00Z", "?before=2020-01-01T00:00:00Z&before=2030-01-01T00:00:00Z", `${byId}&id=${sent.sha256}`, `${byId}&before=2026-12-10T00:00:00Z`])
     assert.equal((await ask("DELETE", "desk", editor, bad)).status, 400, bad || "nothing named");
   assert.equal((await ask("DELETE", "other", editor, byId)).status, 404, "not that project's");
 

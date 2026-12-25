@@ -109,6 +109,13 @@ const KEPT: Record<KeptReason, { says: string; status: number }> = {
 
 /** A date and time with its zone: a bare date is a different moment in each one. */
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Date.parse reads 30 February as 2 March, which would delete two days more than was asked. */
+function realMoment(text: string): boolean {
+  if (!MOMENT.test(text) || Number.isNaN(Date.parse(text))) return false;
+  const day = text.slice(0, 10);
+  const read = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(read) && new Date(read).toISOString().slice(0, 10) === day;
+}
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
@@ -119,9 +126,9 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     const id = q.get("id");
     const before = q.get("before");
     // Exactly one, so that a request missing its value never deletes them all.
-    if ((id === null) === (before === null)) return refuse("expected ?id= (one snapshot) or ?before= (those last sent before then), not both", 400);
+    if (q.getAll("id").length + q.getAll("before").length !== 1) return refuse("expected ?id= (one snapshot) or ?before= (those last sent before then), once", 400);
     if (id !== null && !/^[0-9a-f]{64}$/.test(id)) return refuse("id: the id POST …/snapshots answered (64 hex characters)", 400);
-    if (before !== null && (!MOMENT.test(before) || Number.isNaN(Date.parse(before)))) return refuse("before: a date and time with its zone, such as 2026-12-10T00:00:00Z", 400);
+    if (before !== null && !realMoment(before)) return refuse("before: a date and time with its zone, such as 2026-12-10T00:00:00Z", 400);
 
     const out = await deleteSnapshots(tenant, workspace, id !== null ? { id } : { before: new Date(before!) });
     if (out.deleted.length)
