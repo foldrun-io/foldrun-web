@@ -624,19 +624,20 @@ test("a wrong password is one generic refusal", opts, async () => {
 });
 
 test("the approvals banner lists gates, not runs, and a decided gate leaves at once", opts, async () => {
-  // Two `!` steps in one group, both waiting. Written straight into the
+  // A question (`ask:`) and an approval (`!`) in one group, both waiting: a
+  // step is never both (the flow parser refuses it). Written straight into the
   // store, the way the runner parks a run: the run says awaiting-approval
   // and so do both steps.
   const runsDir = path.join(data, "store/default/workspaces/hello/runs");
   fs.mkdirSync(runsDir, { recursive: true });
   const now = new Date().toISOString();
-  const step = (agent: string, ask: string) => ({
-    agent, instruction: `${agent} does its thing`, group: 1, optional: false, approve: true, ask,
-    status: "awaiting-approval", events: [{ t: now, type: "info", text: `waiting for an answer: ${ask}` }], result: null, costUsd: 0.01,
+  const step = (agent: string, ask?: string) => ({
+    agent, instruction: `${agent} does its thing`, group: 1, optional: false, approve: !ask, ...(ask ? { ask } : {}),
+    status: "awaiting-approval", events: [{ t: now, type: "info", text: ask ? `waiting for an answer: ${ask}` : "waiting for approval" }], result: null, costUsd: 0.01,
   });
   const run = {
     id: "run-gates-e2e", flow: "publish", status: "awaiting-approval", startedAt: now, finishedAt: null,
-    steps: [step("writer", "Ship the Sydney batch?"), step("mailer", "Send the newsletter?")],
+    steps: [step("writer", "Which city first?"), step("mailer")],
   };
   fs.writeFileSync(path.join(runsDir, `${run.id}.json`), JSON.stringify(run, null, 2));
 
@@ -644,8 +645,8 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
   const ours = listed.approvals.filter((a) => a.runId === run.id);
   assert.equal(ours.length, 2, "one entry per waiting step");
   assert.deepEqual(ours.map((a) => [a.at, a.agent, a.question, a.asked]), [
-    [0, "writer", "Ship the Sydney batch?", true],
-    [1, "mailer", "Send the newsletter?", true],
+    [0, "writer", "Which city first?", true],
+    [1, "mailer", "mailer does its thing", false],
   ]);
 
   // Decide one gate. The run is still parked (nothing is resuming it in
