@@ -91,7 +91,7 @@ import { editorModelCompletions, settingsModelCatalogue } from "@/server/model-c
 import { ownModelKeysOn } from "@/platform/model-choice";
 import { ProviderCheck } from "./provider-check";
 import { nowMs } from "@/components/overview-model";
-import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
+import { apiOrigin, cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { settingText } from "@/platform/settings";
 
 import { requestBrand, requestLocale } from "@/server/locale";
@@ -536,7 +536,8 @@ async function ApiTab({
   workspaces: string[];
 }) {
   // CloudAgent's pages name CloudAgent's API address (server/brand.ts).
-  const origin = brandApiOrigin(await requestBrand()) ?? installOrigin() ?? $t("settings.page.httpsThisInstall");
+  // The API's own, never the dashboard's, where the install has one.
+  const origin = brandApiOrigin(await requestBrand()) ?? apiOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall");
   // The CLI's word and environment names of this page's brand (`koder`, KODER_ on CloudAgent).
   const w = brandWords();
   // MCP is connected on the dashboard's own address (OAuth discovery names it): CloudAgent's, on its pages.

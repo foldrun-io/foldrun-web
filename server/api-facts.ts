@@ -20,7 +20,9 @@ export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] 
     const usage = await apiUsageFor(tenant, 30);
     return {
       ...usage,
-      deprecated: usage.deprecated.map((d) => {
+      // Calls are kept by the route's name. One no longer on the list is not on
+      // its way out (its address answers something new): nothing to warn about.
+      deprecated: usage.deprecated.filter((d) => deprecations.some((x) => x.route === d.route)).map((d) => {
         const dep = deprecations.find((x) => x.route === d.route);
         // The replacement's docs on the brand's own docs site (CloudAgent's, or none).
         return { ...d, deprecatedAt: dep?.deprecatedAt ?? null, sunsetAt: dep?.sunsetAt ?? null, link: dep?.link ? brandDocsLink(dep.link, brand) : null };
