@@ -80,7 +80,7 @@ test("a sign-out the server refuses says so and stays", { skip, timeout: 180_000
   const { context, page } = await signedIn(failing("/v1/auth/logout", "POST"));
   await page.goto(`${base}/dashboard/settings?tab=security`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: /account menu|profile/i }).first().click();
+  await page.getByRole("button", { name: /organization menu/i }).first().click();
   await page.getByRole("menuitem", { name: /sign out/i }).first().click();
   await until(page, "the notice", async () => /You are still signed in/.test(await words(page)));
   assert.doesNotMatch(page.url(), /\/login/);
