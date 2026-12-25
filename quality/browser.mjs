@@ -100,7 +100,7 @@ for (const [path, text] of [
   ["/dashboard/docs/flows", /flow/i],
   ["/dashboard/docs/api-reference", /api/i],
   ["/dashboard/help", /how foldrun reads your files/i],
-  ["/dashboard/help/notes/README", /foldrun/i],
+  ["/dashboard/help/notes/flows", /flow/i],
 ]) {
   await step(`${path} renders per request, with no violation`, async () => {
     policed(await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" }), path);
