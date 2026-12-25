@@ -2,6 +2,10 @@
 //
 //   GET   { policy, backups, last, requests, workspaces }
 //
+// `policy.mode` says how: "continuous" on the hosted platform (the database to
+// any moment of `restoreDays`, replaced files kept `objectDays`, no archives to
+// list), "nightly" on an install that archives itself, which is the rest:
+//
 // The nightly backup is the operator's and covers every account in one
 // archive (foldrun-infra dev/backup.sh); each archive the job verified is
 // recorded with the accounts it holds, and this lists the ones holding this

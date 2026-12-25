@@ -249,12 +249,12 @@ export function RequestRestore({
           <Field label={$t("settings.backups-controls.asItWasAt")}>
             <Input className="w-full" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={$t("settings.backups-controls.202609281400Sydney")} required />
           </Field>
-          <Field label={$t("settings.backups-controls.snapshotOptional")}>
+          {backups.length > 0 && <Field label={$t("settings.backups-controls.snapshotOptional")}>
             <Select className="w-full" value={backupId} onChange={(e) => setBackupId(e.target.value)}>
               <option value="">{$t("settings.backups-controls.theNearestBeforeThatTime")}</option>
               {backups.map((b) => <option key={b.id} value={b.id}><SnapshotTime at={b.at} /></option>)}
             </Select>
-          </Field>
+          </Field>}
           <Field label={$t("settings.backups-controls.note")} className="sm:col-span-2">
             <Textarea className="w-full" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={$t("settings.backups-controls.whatWentWrongAndWhatYou")} />
           </Field>
