@@ -3,6 +3,7 @@
 // Pure; the cron walk is handed in by the page (the scheduler reads disk),
 // and tests/workspace-overview.test.ts pins the rest.
 
+import { runCostHere } from "./step-cost.ts";
 import { $t } from "@/i18n";
 import type { AgentInfo, FlowInfo, RunRecord } from "@/lib/store";
 import { nodeStats } from "./graph-stats-model.ts";
@@ -47,7 +48,7 @@ export interface FlowHold { missing: string[]; held: boolean }
  *  price until settled, server/run-charges.ts); the default is token cost,
  *  for tests and callers with no ledger. */
 export type CostOf = (r: RunRecord) => number;
-const tokenCost: CostOf = (r) => r.steps.reduce((c, st) => c + (st.costUsd ?? 0), 0);
+const tokenCost: CostOf = runCostHere;
 
 export function flowRows(flows: FlowInfo[], runs: RunRecord[], now: number, nextFireAt_: NextFire = () => null, costOf: CostOf = tokenCost, holds: ReadonlyMap<string, FlowHold> = new Map()): FlowRow[] {
   const cutoff = now - WEEK;

@@ -17,6 +17,7 @@
 // for the whole run. A long run compresses an hour of tool calls into a
 // smear at full width; the window is how you read the smear.
 
+import { runCostHere } from "@/components/step-cost";
 import { $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RunRecord, StepRecord } from "@/lib/store";
@@ -153,7 +154,7 @@ export function RunTimeline({
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   };
 
-  const totalCost = run.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const totalCost = runCostHere(run);
   const toolCount = tools.reduce((n, t) => n + t.length, 0);
 
   // The readout under the chart: what is hovered, or the run as a whole.

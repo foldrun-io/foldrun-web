@@ -10,6 +10,7 @@
 // Pure, so tests/graph-stats.test.ts pins the rules; server/graph.ts
 // attaches the result to nodes by id.
 
+import { stepCostHere } from "./step-cost.ts";
 import { $t } from "@/i18n";
 import type { RunRecord, StepRecord } from "@/lib/store";
 import type { GNode } from "@/server/graph";
@@ -68,7 +69,7 @@ export function nodeStats(
       }
       if (inWindow) {
         cur.runs += 1;
-        cur.cost += steps.reduce((s, st) => s + (st.costUsd ?? 0), 0);
+        cur.cost += steps.reduce((s, st) => s + stepCostHere(st, run.id), 0);
         if (steps.some((st) => st.costEstimated)) cur.costEstimated = true;
       }
     };

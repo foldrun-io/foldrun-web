@@ -97,8 +97,8 @@ test("an agent's cost is its own steps'; a carried step belongs to the run it ra
   );
   assert.equal(stats["agent:ws:a"], undefined);
   assert.equal(stats["agent:ws:b"].cost, 2);
-  // The flow still paid for everything on its record.
-  assert.equal(stats["flow:ws:weekly"].cost, 3);
+  // The flow's too: the kept step was paid for once, in the run that did it.
+  assert.equal(stats["flow:ws:weekly"].cost, 2);
 });
 
 test("an agent that stepped twice in one run counts one run, and reads worst-first", () => {

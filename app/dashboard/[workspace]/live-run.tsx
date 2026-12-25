@@ -11,6 +11,7 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
+import { runCostHere } from "@/components/step-cost";
 import { runFromPublic } from "@/server/public-names";
 import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } from "@/components/value-labels";
 import { attemptFailure, stepFailure } from "@/lib/failure";
@@ -489,7 +490,7 @@ export function LiveRun({
     if (live && grew && atPageBottom.current) bottomRef.current?.scrollIntoView({ block: "end" });
   }, [run, live]);
 
-  const totalCost = run.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  const totalCost = runCostHere(run);
   const totalEstimated = run.steps.some((s) => s.costEstimated);
   // Which step's "edit & re-run" box is open, and its draft.
   const [editing, setEditing] = useState<number | null>(null);
