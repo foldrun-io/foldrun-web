@@ -616,6 +616,8 @@ export const SHAPES: Record<string, Shape> = {
         obj({
           id: str(),
           kind: str("approval | question | issue | proposal | run"),
+          question: str("a question's id, what POST …/runs/<id>/answer takes as question"),
+          gate: str("an approval's id, what POST …/runs/<id>/approve takes as gate"),
           bucket: str("mine | started | organization"),
           why: str("why it is in that bucket, in a few words"),
           workspace: str(),
