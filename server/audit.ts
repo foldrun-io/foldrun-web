@@ -143,6 +143,7 @@ export type AuditAction =
   | "skill.import"
   // A folder sent from someone's machine for a run to work on (snapshots).
   | "snapshot.saved"
+  | "snapshot.deleted"
   // Support opened this account read-only, and the view ended. The customer
   // reads these in their own audit log: "support viewed your account".
   | "support.viewed"

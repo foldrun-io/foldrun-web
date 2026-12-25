@@ -218,7 +218,7 @@ export const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/shared-agent/stop", methods: ["POST"] },
   { path: "/v1/workspaces/{workspace}/shared-agent/stream", methods: ["GET"] },
   { path: "/v1/workspaces/{workspace}/shares", methods: ["GET", "POST", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/snapshots", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/snapshots", methods: ["GET", "POST", "DELETE"] },
   { path: "/v1/workspaces/{workspace}/socket", methods: ["GET"] },
   { path: "/v1/workspaces/{workspace}/source", methods: ["GET", "PUT", "PATCH", "DELETE"] },
   { path: "/v1/workspaces/{workspace}/source/share", methods: ["POST"] },
