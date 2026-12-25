@@ -1621,7 +1621,13 @@
     "budgetSpent": "Spent {spent} of its {budget} budget — continue before {steps, plural, one {its next agent} other {its next # agents}}?",
     "budgetContinueOnce": "Continue once",
     "budgetStop": "Stop the run",
-    "callWaitsForApproval": "approve one {tool} call"
+    "callWaitsForApproval": "approve one {tool} call",
+    "aRunWaitsForYourAnswer": "A run is waiting for your answer",
+    "questionsWaitForYourAnswer": "{n} questions are waiting for your answer",
+    "yourRunWaitsForSomeoneElse": "A run you started is waiting for someone else to approve it",
+    "yourRunsWaitForSomeoneElse": "{n} gates in runs you started are waiting for someone else to approve them",
+    "gatesAreWaiting": "{n} gates are waiting",
+    "someoneElseMustApprove": "Someone else must approve this"
   },
   "role": {
     "aHigherRole": "a higher role",
