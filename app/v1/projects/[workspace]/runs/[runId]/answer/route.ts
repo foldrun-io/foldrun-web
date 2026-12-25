@@ -14,6 +14,8 @@ import { sharedMember } from "@/platform/shared-agent";
 import { publicOrigin } from "@/server/auth-flows";
 import { actorOf, assertWorkspaceScope, requirePerson, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { readRun } from "@/lib/store";
+import { isQuestionStep } from "@/lib/approvals";
+import { POST as approve } from "../approve/route";
 import { ANSWER_MAX, answerQuestion, getQuestion } from "@/platform/operator-store";
 import { approvalInput, askApprovalAfter, askApprovalBefore } from "@/lib/platform-hooks";
 import { opsLog } from "@/lib/ops-log";
@@ -37,6 +39,18 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // A koder session's own cloud turn (FOL-466): only its owner answers what it asks the person.
     const notOwner = await sessionTurnRefusal(tenant, actor, run);
     if (notOwner) return notOwner;
+    // A flow's `ask:` step waits at a gate (sg-…), not on a live question. The approval list gives its id beside
+    // the others, so its answer was lost here with "no such question" (Claude Desktop, 25 Dec 2026). The approve
+    // route takes it, under the same rules; a step that waits for a yes or no is never approved by typed text.
+    if (/^sg-/.test(id) && !handback) {
+      const asked = run.steps.find((s) => s.gate?.id === id);
+      if (!asked) return refuse("no such question on this run — it may have expired", 404);
+      if (!isQuestionStep(asked)) return refuse("this step is waiting for approval, not an answer — decide it with POST …/approve {decision, gate: <id>}", 409);
+      const headers = new Headers(req.headers);
+      for (const h of ["content-length", "idempotency-key"]) headers.delete(h);
+      const res = await approve(new NextRequest(req.url.replace(/\/answer(?=\?|$)/, "/approve"), { method: "POST", headers, body: JSON.stringify({ decision: "approve", gate: id, note: answer }) }), ctx);
+      return res.ok ? NextResponse.json({ ok: true, question: id, answer, by: await actorOf(req) }) : res;
+    }
     const q = await getQuestion(tenant, runId, id);
     if (!q) return refuse("no such question on this run — it may have expired", 404);
     // FOL-167: an approval is decided, never answered: typed text here would

@@ -416,7 +416,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "question_answer",
     title: "Answer an agent's question",
     description:
-      "Answer a question an agent asked mid-run; it is waiting in its sandbox and carries on within seconds. `question` is the question's id from approval_list or inbox_list. The first answer wins.",
+      "Answer a question a run is waiting on: one an agent asked mid-run, or a flow's `ask:` step. The run carries on within seconds. `question` is its id from approval_list or inbox_list (q_… or, for a flow's step, the gate's sg-…). The first answer wins.",
     inputSchema: obj({ project: WS, run_id: RUN, question: str("the question's id"), answer: str("the answer, in words or one of its options") }, ["project", "run_id", "question", "answer"]),
     read: false,
     call: (a) => ({
