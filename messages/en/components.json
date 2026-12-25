@@ -911,8 +911,8 @@
     "waitingForYou": "waiting for you",
     "whatNext": "What next",
     "yourFirstRunFinished": "Your first run finished",
-    "thisAccountHasNoPlan": "This organization has no plan yet, so the run will stop at its first agent — nothing is charged.",
-    "getAPlan": "Get a plan"
+    "thisAccountHasNoPlan": "This organization has no credits yet, so the run will stop at its first agent — nothing is charged.",
+    "getAPlan": "Add credits"
   },
   "flow-ai-draft": {
     "aProposalOnlyNothingIsWritten": "A proposal only — nothing is written until you save it.",
@@ -1424,7 +1424,7 @@
     "aDeskEarnsItsKeepWhen": "A project earns its keep when it runs without you pressing the button.",
     "aFlowIsTheStepsIn": "A flow is agents called in patterns; running one is how you see the agents work.",
     "aRunThatCompletesEndTo": "A run that completes end to end is the proof the project works.",
-    "aSavedCardOrAPlan": "A plan pays for runs.",
+    "aSavedCardOrAPlan": "Runs are paid from your credits.",
     "aWorkspaceHoldsOneDeskS": "A {@workspace.one} holds its own agents, flows, secrets and runs.",
     "addASecret": "Add a secret",
     "addYourModelKey": "Add your model key",
@@ -1454,8 +1454,8 @@
     "startWith": "Start with",
     "writeOrDeployAnAgent": "Write or deploy an agent",
     "yourModel": "Your model",
-    "getAPlan": "Get a plan",
-    "thisPlatformRunsEveryModelCall": "This platform runs every model call on its own models, so this organization needs a plan to run."
+    "getAPlan": "Add credits",
+    "thisPlatformRunsEveryModelCall": "Every run is paid from your organization's credits."
   },
   "operator-panel": {
     "answer": "Answer",

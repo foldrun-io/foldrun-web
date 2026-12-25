@@ -87,7 +87,7 @@ export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = 
                 id: "model" as const,
                 title: f.model.done ? $t("components.onboarding-model.modelsReady") : $t("components.onboarding-model.getAPlan"),
                 why: f.model.done ? $t("components.onboarding-model.modelsReadyWhy") : $t("components.onboarding-model.thisPlatformRunsEveryModelCall"),
-                href: "/dashboard/billing/plans",
+                href: "/dashboard/billing",
                 done: f.model.done,
               }
             : {

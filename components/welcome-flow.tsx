@@ -147,7 +147,7 @@ export function WelcomeFlow(p: WelcomeProps) {
                 target={p.firstRun}
                 noModel={p.onboarding.steps.some((s) => s.id === "model" && !s.done)}
                 needsPlan={needsPlanStep}
-                modelHref={needsPlanStep ? "/dashboard/billing/plans" : p.flow.steps.some((s) => s.id === "model") ? stepHref("model") : null}
+                modelHref={needsPlanStep ? "/dashboard/billing" : p.flow.steps.some((s) => s.id === "model") ? stepHref("model") : null}
                 onContinue={next}
               />
             ) : p.emptyWorkspace ? (
