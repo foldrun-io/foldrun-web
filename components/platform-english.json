@@ -5,12 +5,12 @@
     "readFailed": "could not read the file"
   },
   "backupItem": {
-    "sourceAll": "every workspace's source: agents, flows, knowledge, skills, tools, memory",
-    "gitHistory": "each workspace's git history",
+    "sourceAll": "every project's source: agents, flows, knowledge, skills, tools, memory",
+    "gitHistory": "each project's git history",
     "stateRuns": "state/ and run records",
     "storageIndex": "the storage index (which files exist); the file bytes are in object storage, not in this archive",
     "storageFiles": "storage/ files",
-    "vault": "the account's encrypted secrets (the vault)",
+    "vault": "the organization's encrypted secrets (the vault)",
     "database": "the database: people, keys, sessions, the ledger and balances, the queue, the audit log",
     "storageBytes": "storage file bytes, which live in object storage (S3/R2) and are not copied by the nightly job",
     "sandbox": "anything only inside a sandbox while a step runs",
