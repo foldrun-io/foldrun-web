@@ -4,9 +4,9 @@
 //   FOLDRUN_RUN_ISOLATION=container FOLDRUN_TEST_DATABASE_URL=postgres://foldrun:test@localhost:55432/foldrun \
 //     node --import ./tests/register.mjs --test tests/phone-sign-in-db.test.ts
 //
-// Kavenegar and Twilio are stand-ins on fetch: every text is captured with the
+// Melipayamak and Twilio are stand-ins on fetch: every text is captured with the
 // provider that carried it. What it holds: CloudAgent's host texts through
-// Kavenegar only and foldrun's through Twilio only; a brand with no provider
+// Melipayamak only and foldrun's through Twilio only; a brand with no provider
 // offers no number (404, `phone: false`); the D465 limits per number and per
 // network address; wrong, expired and replayed codes; a number belongs to one
 // person; numbers in E.164 whatever way they were typed; the new sign-up; the
@@ -30,16 +30,16 @@ process.env.FOLDRUN_PUBLIC_URL = "https://dash.foldrun.test";
 process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.test";
 process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.test";
 process.env.FOLDRUN_TRUST_PROXY = "1"; // the per-address limits read x-real-ip
-const KAVENEGAR_KEY = "4A6B" + "5468697349734E6F744172656B6579";
+const MELIPAYAMAK_KEY = "cloudagent:" + "not-a-real-key";
 const TWILIO_SID = "AC" + "0123456789abcdef0123456789abcdef";
 const TWILIO_TOKEN = "fedcba98" + "76543210fedcba9876543210";
-const configure = (on: { kavenegar?: boolean; twilio?: boolean }) => {
-  if (on.kavenegar) {
-    process.env.FOLDRUN_CLOUDAGENT_KAVENEGAR_API_KEY = KAVENEGAR_KEY;
-    process.env.FOLDRUN_CLOUDAGENT_KAVENEGAR_TEMPLATE = "cloudagent-code";
+const configure = (on: { melipayamak?: boolean; twilio?: boolean }) => {
+  if (on.melipayamak) {
+    process.env.FOLDRUN_CLOUDAGENT_MELIPAYAMAK_KEY = MELIPAYAMAK_KEY;
+    process.env.FOLDRUN_CLOUDAGENT_MELIPAYAMAK_TEMPLATE = "4321";
   } else {
-    delete process.env.FOLDRUN_CLOUDAGENT_KAVENEGAR_API_KEY;
-    delete process.env.FOLDRUN_CLOUDAGENT_KAVENEGAR_TEMPLATE;
+    delete process.env.FOLDRUN_CLOUDAGENT_MELIPAYAMAK_KEY;
+    delete process.env.FOLDRUN_CLOUDAGENT_MELIPAYAMAK_TEMPLATE;
   }
   if (on.twilio) {
     process.env.FOLDRUN_TWILIO_ACCOUNT_SID = TWILIO_SID;
@@ -51,7 +51,7 @@ const configure = (on: { kavenegar?: boolean; twilio?: boolean }) => {
     delete process.env.FOLDRUN_TWILIO_SENDER;
   }
 };
-configure({ kavenegar: true, twilio: true });
+configure({ melipayamak: true, twilio: true });
 if (url) {
   const u = new URL(url);
   process.env.FOLDRUN_DATABASE_URL = `${u.protocol}//${u.username}@${u.host}${u.pathname}`;
@@ -61,7 +61,7 @@ if (url) {
 
 /** Mail and texts, captured. */
 const mails: Array<{ to: string; subject: string; text: string }> = [];
-const texts: Array<{ provider: "kavenegar" | "twilio"; to: string; code: string; url: string; auth?: string }> = [];
+const texts: Array<{ provider: "melipayamak" | "twilio"; to: string; code: string; url: string; auth?: string }> = [];
 let textAnswer: { status: number; body: unknown } | null = null;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -71,10 +71,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     mails.push({ to: ([] as string[]).concat(b.to)[0], subject: b.subject, text: b.text });
     return new Response(JSON.stringify({ id: "m_1" }), { status: 200, headers: { "content-type": "application/json" } });
   }
-  if (u.startsWith("https://api.kavenegar.com/")) {
+  if (u.startsWith("https://rest.payamak-panel.com/")) {
     const p = new URLSearchParams(String(init?.body ?? ""));
-    texts.push({ provider: "kavenegar", to: p.get("receptor") ?? "", code: p.get("token") ?? "", url: u });
-    const a = textAnswer ?? { status: 200, body: { return: { status: 200, message: "تایید شد" }, entries: [{ messageid: 1 }] } };
+    texts.push({ provider: "melipayamak", to: p.get("to") ?? "", code: p.get("text") ?? "", url: u, auth: `${p.get("username")}:${p.get("password")} ${p.get("bodyId")}` });
+    const a = textAnswer ?? { status: 200, body: { Value: "5890123456789012345", RetStatus: 1, StrRetStatus: "Ok" } };
     return new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
   }
   if (u.startsWith("https://api.twilio.com/")) {
@@ -145,7 +145,7 @@ async function world() {
 
 const lastText = () => texts[texts.length - 1];
 
-test("CloudAgent's host texts through Kavenegar only, foldrun's through Twilio only; the code signs in once, as an SMS code", opts, async () => {
+test("CloudAgent's host texts through Melipayamak only, foldrun's through Twilio only; the code signs in once, as an SMS code", opts, async () => {
   const w = await world();
   const ca = await w.person({ phone: "+989121230001" });
   const io = await w.person({ phone: "+14155550101" });
@@ -154,9 +154,10 @@ test("CloudAgent's host texts through Kavenegar only, foldrun's through Twilio o
   // Typed the way people type it, Persian digits and all: one number.
   assert.equal((await w.askLogin({ phone: "۰۹۱۲ ۱۲۳ ۰۰۰۱" }, b1, CA)).status, 200);
   assert.equal(texts.length, before + 1);
-  assert.equal(lastText().provider, "kavenegar");
-  assert.equal(lastText().to, "09121230001", "Kavenegar gets the number as dialled at home");
-  assert.ok(lastText().url.includes("/verify/lookup.json"), "verify/lookup with the template");
+  assert.equal(lastText().provider, "melipayamak");
+  assert.equal(lastText().to, "09121230001", "Melipayamak gets the number as dialled at home");
+  assert.equal(lastText().url, "https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber", "nothing secret in the address");
+  assert.equal(lastText().auth, `${MELIPAYAMAK_KEY} 4321`, "its own account and template");
   const caCode = lastText().code;
   const ok = await w.answerLogin({ phone: "+989121230001", code: caCode }, b1, CA);
   assert.equal(ok.status, 200);
@@ -174,7 +175,7 @@ test("CloudAgent's host texts through Kavenegar only, foldrun's through Twilio o
   assert.equal((await w.answerLogin({ phone: "+14155550101", code: lastText().code }, b2, IO)).status, 200);
   // Never across: an Iranian number on foldrun's host still goes through Twilio, a foreign one on CloudAgent's is refused.
   assert.equal((await w.askLogin({ phone: "+14155550101" }, w.browser(), CA)).status, 400);
-  assert.ok(texts.slice(before).every((t) => (t.provider === "kavenegar") === t.to.startsWith("09")), "no text crossed brands");
+  assert.ok(texts.slice(before).every((t) => (t.provider === "melipayamak") === t.to.startsWith("09")), "no text crossed brands");
   void io;
 });
 
@@ -231,12 +232,22 @@ test("at most 5 texts a day to one number, whoever asks (D465); a refused text l
   }
   assert.equal(texts.length - before, 5, "five texted, two not");
   // A provider refusal: the code is emptied, never usable.
-  textAnswer = { status: 418, body: { return: { status: 418, message: "اعتبار کافی نیست" } } };
+  textAnswer = { status: 200, body: { Value: "2", RetStatus: 1, StrRetStatus: "Ok" } }; // no credit left, said inside an ordinary answer
   const q = await w.person({ phone: "+989121230006" });
   const b = w.browser();
   await w.askLogin({ phone: "09121230006" }, b, CA, freshIp());
   textAnswer = null;
   assert.equal((await w.answerLogin({ phone: "09121230006", code: lastText().code }, b, CA)).status, 401);
+  // Every shape of a refusal, each caught by its own check: a status that is not 1, an HTTP error, a short negative number.
+  for (const [i, refusal] of [
+    { status: 200, body: { Value: "1234567890123456", RetStatus: 35, StrRetStatus: "InvalidData" } },
+    { status: 500, body: { Value: "1234567890123456", RetStatus: 1, StrRetStatus: "Ok" } },
+    { status: 200, body: { Value: "-110", RetStatus: 1, StrRetStatus: "Ok" } },
+  ].entries()) {
+    textAnswer = refusal;
+    assert.equal(await w.sms.sendSmsCode("cloudagent", `+98912123007${i}`, "123456"), false, JSON.stringify(refusal));
+  }
+  textAnswer = null;
   void p;
   void q;
 });
@@ -282,7 +293,7 @@ test("wrong sign-up codes add up per address across requests: past ten a day, ev
   assert.equal(await w.users.findUser(email), null);
 });
 
-test("foldrun's Twilio texts: at most 30 a day to one number range, whoever asks; CloudAgent's Kavenegar has no range cap", opts, async () => {
+test("foldrun's Twilio texts: at most 30 a day to one number range, whoever asks; CloudAgent's Melipayamak has no range cap", opts, async () => {
   const w = await world();
   let io = 0, ca = 0;
   for (let i = 0; i < 32; i++) if (await w.sms.smsSendAllowed(`+1900555${String(1000 + i)}`, freshIp(), "foldrun")) io++;
@@ -298,7 +309,7 @@ test("foldrun's Twilio texts: at most 30 a day to one number range, whoever asks
 
 test("a brand with no provider offers no number: 404 on the doors, phone: false at sign-up, GET says unavailable", opts, async () => {
   const w = await world();
-  configure({ kavenegar: false, twilio: true });
+  configure({ melipayamak: false, twilio: true });
   try {
     assert.equal(w.sms.smsAvailable("cloudagent"), false);
     assert.equal(w.sms.smsAvailable("foldrun"), true);
@@ -310,14 +321,14 @@ test("a brand with no provider offers no number: 404 on the doors, phone: false 
     await Promise.all([...w.signupCode.inflight]);
     assert.deepEqual(await s.json(), { ok: true, phone: false });
   } finally {
-    configure({ kavenegar: true, twilio: true });
+    configure({ melipayamak: true, twilio: true });
   }
-  configure({ kavenegar: true, twilio: false });
+  configure({ melipayamak: true, twilio: false });
   try {
-    assert.equal(w.sms.smsAvailable("foldrun"), false, "foldrun never falls back to Kavenegar");
+    assert.equal(w.sms.smsAvailable("foldrun"), false, "foldrun never falls back to Melipayamak");
     assert.equal((await w.askLogin({ phone: "+14155550199" }, w.browser(), IO)).status, 404);
   } finally {
-    configure({ kavenegar: true, twilio: true });
+    configure({ melipayamak: true, twilio: true });
   }
 });
 
@@ -334,7 +345,7 @@ test("sign-up without a password: email and mobile codes together, the person ma
   assert.match(mail.subject, /^کد تایید$/);
   assert.doesNotMatch(mail.subject, /\d{6}/);
   const emailCode = mail.text.match(/\b(\d{6})\b/)![1];
-  assert.equal(lastText().provider, "kavenegar");
+  assert.equal(lastText().provider, "melipayamak");
   const phoneCode = lastText().code;
   // A typo in one: refused, the other not spent.
   const bad = await w.signupVerify.POST(w.req("/v1/auth/signup/code/verify", { body: { email, emailCode, phone: "09121230010", phoneCode: phoneCode === "000000" ? "111111" : "000000" }, cookie, host: CA, ip }));
