@@ -132,6 +132,12 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
   assert.equal(await (await fetch(`${at}/v1/x/404untyped`)).text(), "mine", "a body with no type is left as it is");
   assert.equal(((await (await fetch(`${at}/v1/x/500`)).json()) as { error: { type: string } }).error.type, "api_error");
   assert.equal(await (await fetch(`${at}/v1/x/404text`)).text(), "mine");
+  for (const [sent, got] of [[502, 503], [504, 503], [500, 500]]) {
+    const edge = await fetch(`${at}/v1/x/${sent}text`, { headers: { "cf-ray": "8f-SYD" } });
+    assert.equal(edge.status, got, "Cloudflare replaces the body of a 502 or 504");
+    assert.equal(await edge.text(), "mine");
+    assert.equal((await fetch(`${at}/v1/x/${sent}text`)).status, sent, "straight to us it is what it was");
+  }
   assert.equal(await (await fetch(`${at}/v1/x/500stream`)).text(), "part");
   for (const p of ["/v1/x/204", "/v1/git/acme/401", "/dashboard/404"]) assert.equal(await (await fetch(at + p)).text(), "", p);
   assert.equal((await fetch(`${at}/v1/x/405`, { method: "HEAD" })).headers.get("content-type"), null);

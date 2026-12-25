@@ -36,6 +36,13 @@ export function readsStringErrors(headers: http.IncomingHttpHeaders): boolean {
 export function fillEmptyErrors(req: Pick<http.IncomingMessage, "method" | "headers">, path: string, res: http.ServerResponse): void {
   const method = req.method;
   if (!speaksJson(path) || method === "HEAD") return;
+  // Cloudflare answers an origin's 502 or 504 with its own page ("error code:
+  // 502"), and what we said is lost; a 503 goes through with its body and is
+  // retried the same way. foldrun-platform src/edge-status.ts is the gateway's.
+  if (req.headers["cf-ray"]) {
+    const head = res.writeHead.bind(res) as (...args: unknown[]) => http.ServerResponse;
+    res.writeHead = ((status: number, ...rest: unknown[]) => head(status === 502 || status === 504 ? 503 : status, ...rest)) as typeof res.writeHead;
+  }
   const end = res.end.bind(res) as (...args: unknown[]) => http.ServerResponse;
   let wrote = false;
   const write = res.write.bind(res) as (...args: unknown[]) => boolean;
