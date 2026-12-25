@@ -1010,7 +1010,7 @@
     "change": "Change",
     "charactersEachResultPutIntoThe": "characters each result put into the conversation — sent again on every later turn",
     "charactersOverResultsOver10k": "{v0} characters over {n} results; {heavyCalls} over 10k",
-    "charged": "Charged",
+    "charged": "Charged for runs",
     "completed": "Completed",
     "countedFromTheMomentTheStep": "counted from the moment the agent started",
     "credits": "Credits",

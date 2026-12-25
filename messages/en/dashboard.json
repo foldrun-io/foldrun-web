@@ -26,7 +26,7 @@
     "delete": "Delete"
   },
   "page": {
-    "7Days": "7 days",
+    "7Days": "Runs, 7 days",
     "account": "Organization",
     "agentFlow": "{agents} {v1, plural, one {agent} other {agents}} · {flows} {v3, plural, one {flow} other {flows}}",
     "agentsFlows": "{agents} agents · {flows} flows",

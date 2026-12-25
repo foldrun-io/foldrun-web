@@ -26,7 +26,7 @@
     "delete": "حذف"
   },
   "page": {
-    "7Days": "۷ روز",
+    "7Days": "اجراها، ۷ روز",
     "account": "سازمان",
     "agentFlow": "{agents} {v1, plural, one {ایجنت} other {ایجنت}} · {flows} {v3, plural, one {فلو} other {فلو}}",
     "agentsFlows": "{agents} ایجنت · {flows} فلو",

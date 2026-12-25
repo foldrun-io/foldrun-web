@@ -1263,6 +1263,8 @@
     "queued": "Queued",
     "regressed": "regressed",
     "runningNow": "Running now",
+    "runsLastDay": "Runs, last 24 hours",
+    "runsLastWeek": "Runs, last 7 days",
     "spendToday": "Spend today",
     "spentIn7Days": "Spent in 7 days",
     "spentToday": "Spent today",

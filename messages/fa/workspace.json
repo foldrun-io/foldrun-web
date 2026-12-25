@@ -1010,7 +1010,7 @@
     "change": "تغییر",
     "charactersEachResultPutIntoThe": "تعداد نویسه‌هایی که هر نتیجه وارد گفت‌وگو کرده است و در هر نوبت بعدی دوباره فرستاده می‌شود",
     "charactersOverResultsOver10k": "{v0} نویسه در {n} نتیجه؛ {heavyCalls} مورد بیش از 10k",
-    "charged": "کسرشده",
+    "charged": "هزینهٔ اجراها",
     "completed": "انجام شد",
     "countedFromTheMomentTheStep": "از لحظه شروع ایجنت شمرده می‌شود",
     "credits": "اعتبار",
