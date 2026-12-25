@@ -95,24 +95,26 @@ test("off, no plan: the dashboard says the account has no credits, never to add 
   const on = noSupplyStatus(true);
   assert.equal(on.label, "No key");
   assert.match(on.text, /add an API key/);
-  // The card links to Billing → Plans (a link inside a message).
+  // The card links to Billing (a link inside a message).
   const settings = JSON.parse(fs.readFileSync(new URL("../messages/en/settings.json", import.meta.url), "utf8"));
-  assert.match(settings["model-key"].pickAPlan, /<link>Billing → Plans<\/link>/);
+  assert.match(settings["model-key"].pickAPlan, /<link>Billing<\/link>/);
   const src = fs.readFileSync(new URL("../app/dashboard/settings/model-key.tsx", import.meta.url), "utf8");
-  assert.match(src, /!ownKeys && model\.runsOn === "none"[\s\S]*?href="\/dashboard\/billing\/plans"/);
+  assert.match(src, /!ownKeys && model\.runsOn === "none"[\s\S]*?href="\/dashboard\/billing"/);
   // And the banner on every page.
   const layout = fs.readFileSync(new URL("../app/dashboard/layout.tsx", import.meta.url), "utf8");
   assert.match(layout, /needsPlan = noModelKey && !ownModelKeysOn\(\)/);
   assert.match(layout, /\{needsPlan && \([\s\S]{0,200}href="\/dashboard\/billing"/);
 });
 
-test("off, no plan: the getting-started step is Get a plan, linking to Billing → Plans", async () => {
+test("off, no plan: the getting-started step is Add credits, linking to Billing (foldrun.io sells no plan)", async () => {
   const { onboardingFacts } = await import("../server/onboarding.ts");
   const { onboardingSteps } = await import("../components/onboarding-model.ts");
   const facts = await onboardingFacts("acme");
   assert.deepEqual(facts.model, { done: false, needsPlan: true });
   const step = onboardingSteps(facts).steps.find((s) => s.id === "model")!;
-  assert.equal(step.href, "/dashboard/billing/plans");
+  assert.equal(step.href, "/dashboard/billing");
+  assert.match(step.title, /credits/i);
+  assert.doesNotMatch(`${step.title} ${step.why}`, /plan/i);
   assert.doesNotMatch(`${step.title} ${step.why}`, /key/i);
   assert.equal(step.cli, undefined, "no CLI command to add a key");
   // Own keys on: the old step.

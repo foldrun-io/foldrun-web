@@ -125,7 +125,7 @@ export function ModelKey({
         <span className="min-w-0 break-all font-mono text-xs text-fg-muted">{status.text}</span>
       </div>
       {!ownKeys && model.runsOn === "none" && (
-        <p className="mt-2 text-sm text-fg-muted">{$rich("settings.model-key.pickAPlan", { link: (chunks) => <Link href="/dashboard/billing/plans" className="underline underline-offset-2">{chunks}</Link> })}</p>
+        <p className="mt-2 text-sm text-fg-muted">{$rich("settings.model-key.pickAPlan", { link: (chunks) => <Link href="/dashboard/billing" className="underline underline-offset-2">{chunks}</Link> })}</p>
       )}
       {ownKeys && fm.offered && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={$t("settings.model-key.whatThisAccountRunsOn")}>
