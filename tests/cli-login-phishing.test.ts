@@ -186,3 +186,20 @@ test("a sign-in's start, link, lookup and decision are in the ops log by one key
     console.log = log;
   }
 });
+
+test("Claude Desktop's sign-in page is never called the CLI's: tab, heading, refusal and an unknown code (25 Dec 2026)", () => {
+  const dir = path.join(import.meta.dirname, "..");
+  const page = fs.readFileSync(path.join(dir, "app/(auth)/cli/authorize/authorize.tsx"), "utf8");
+  const head = fs.readFileSync(path.join(dir, "app/(auth)/cli/authorize/page.tsx"), "utf8");
+  assert.match(page, /<h1[^>]*>\{desktop && !appRequest \? \$t\("auth\.cli-authorize-authorize\.desktopSignIn"\)/);
+  assert.match(page, /doneDesktop \? \$t\("auth\.cli-authorize-authorize\.desktopDenied"\)/);
+  assert.match(page, /desktop \? \$t\("auth\.cli-authorize-authorize\.desktopNoRequest"\)/);
+  assert.match(head, /from === "desktop" && !request \? \$t\("auth\.cli-authorize-page\.desktopSignIn"\)/);
+  for (const lang of ["en", "fa"]) {
+    const m = JSON.parse(fs.readFileSync(path.join(dir, `messages/${lang}/auth.json`), "utf8"));
+    for (const s of [m["cli-authorize-page"].desktopSignIn, ...["desktopSignIn", "desktopDenied", "desktopNoRequest"].map((k) => m["cli-authorize-authorize"][k])]) {
+      assert.match(s, /Claude Desktop/);
+      assert.doesNotMatch(s, /CLI|terminal|ترمینال|\{cli\}/, `${lang}: ${s}`);
+    }
+  }
+});
