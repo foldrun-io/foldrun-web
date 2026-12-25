@@ -2090,7 +2090,8 @@
     "whatSNew": "What's new",
     "invites": "Invites",
     "joinAccount": "Join {account}",
-    "invitesWaiting": "{n, plural, one {# invite waiting} other {# invites waiting}}"
+    "invitesWaiting": "{n, plural, one {# invite waiting} other {# invites waiting}}",
+    "support": "Support"
   },
   "verify-banner": {
     "confirmIsYoursCheckYourInbox": "Confirm <email></email> is yours — check your inbox for the link.",

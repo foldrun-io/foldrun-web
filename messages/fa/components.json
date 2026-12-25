@@ -2090,7 +2090,8 @@
     "whatSNew": "تازه‌ها",
     "invites": "دعوت‌ها",
     "joinAccount": "پیوستن به {account}",
-    "invitesWaiting": "{n, plural, one {# دعوت در انتظار} other {# دعوت در انتظار}}"
+    "invitesWaiting": "{n, plural, one {# دعوت در انتظار} other {# دعوت در انتظار}}",
+    "support": "پشتیبانی"
   },
   "verify-banner": {
     "confirmIsYoursCheckYourInbox": "تأیید کنید که <email></email> مال شماست؛ لینک را در صندوق ورودی ایمیلتان پیدا کنید.",

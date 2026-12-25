@@ -9,7 +9,7 @@ import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LogOut, Monitor, Moon, Settings, Sparkles, Sun, User, BarChart3, Activity } from "lucide-react";
+import { Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LifeBuoy, LogOut, Monitor, Moon, Settings, Sparkles, Sun, User, BarChart3, Activity } from "lucide-react";
 import { Avatar } from "./avatar";
 import { useHosted } from "./edition";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
@@ -81,6 +81,8 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   const help = [
     { name: $t("components.user-menu.docs"), href: `/dashboard/docs${qs}`, icon: BookOpen },
     { name: $t("components.user-menu.help"), href: `/dashboard/help${qs}`, icon: CircleHelp },
+    // Support cases: hosted only, where somebody answers.
+    ...(hosted ? [{ name: $t("components.user-menu.support"), href: `/dashboard/help/cases${qs}`, icon: LifeBuoy }] : []),
     { name: $t("components.user-menu.whatSNew"), href: `/dashboard/whats-new${qs}`, icon: Sparkles },
   ];
 

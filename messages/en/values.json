@@ -335,5 +335,25 @@
       "label": "Product updates",
       "about": "What changed in {brand}. Rare."
     }
+  },
+  "caseStatus": {
+    "open": "waiting for support",
+    "pending": "waiting for you",
+    "closed": "closed"
+  },
+  "caseSeverity": {
+    "low": "Low",
+    "normal": "Normal",
+    "high": "High",
+    "urgent": "Urgent"
+  },
+  "caseCategory": {
+    "account": "Organization and sign-in",
+    "billing": "Billing",
+    "technical": "Something is broken",
+    "agents": "Agents and flows",
+    "models": "Models",
+    "security": "Security",
+    "other": "Something else"
   }
 }

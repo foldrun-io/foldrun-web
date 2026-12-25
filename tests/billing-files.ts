@@ -192,6 +192,7 @@ export const BILLING_TESTS = [
   "status-routes.test.ts",
   "stripe.test.ts",
   "support-view.test.ts",
+  "support-cases-ops.test.ts",
   "admin-api-contract.test.ts",
   "account-delete-op.test.ts",
   "admin-op.ts",
