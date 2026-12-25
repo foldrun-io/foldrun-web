@@ -52,6 +52,10 @@ export interface InboxItem {
   why: string;
   workspace: string;
   title: string;
+  /** What answers it: a question's id for POST …/runs/<id>/answer (question_answer), an approval's for …/approve
+   *  (approval_decide). The item's own `id` is the inbox's, and neither takes it (Claude Code, 25 Dec 2026). */
+  question?: string;
+  gate?: string;
   /** What the title is about, without the sentence (a flow and an agent), for a screen that titles the tool itself. */
   subject?: string;
   /** The tool the item waits on, as recorded (`mcp__server__tool`): the question's `ask_person` (a step gate has none: the platform approves steps, not tool calls). A screen titles it and shows the exact server and tool. */
@@ -175,6 +179,7 @@ export async function inboxFor(
     items.push({
       id: b ? `gate:${g.workspace}/${g.runId}/${g.step}/${b.gate}` : g.hooks ? `gate:${g.workspace}/${g.runId}/${g.step}/${g.gate}` : `gate:${g.workspace}/${g.runId}/${g.step}`,
       kind: g.asked ? "question" : "approval",
+      ...(b ? { gate: b.gate } : g.gate ? (g.asked ? { question: g.gate } : { gate: g.gate }) : {}),
       bucket,
       why: g.asked
         ? startedByMe ? (canDecide ? "your run asked" : "your run asked — an approver of the flow answers it") : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may answer"
@@ -209,6 +214,7 @@ export async function inboxFor(
     items.push({
       id: `ask:${q.id}`,
       kind: approval ? "approval" : "question",
+      ...(approval ? { gate: q.id } : { question: q.id }),
       bucket,
       why: approval
         ? startedByMe ? "your run — someone else decides this call" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"

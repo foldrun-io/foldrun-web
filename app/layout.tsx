@@ -5,6 +5,8 @@ import { requestTheme } from "@/server/theme";
 import { $t, brandName, currentDir } from "@/i18n";
 import { PageLocale } from "@/i18n/persian-provider";
 import { DirectionProvider } from "@foldrun/ui/react/direction";
+import { WordsProvider } from "@foldrun/ui/react/words";
+import { kitWords } from "@/components/kit-words";
 import { brandWordsOf, requestBrand, requestLocale, requestLocaleChoice } from "@/server/locale";
 import { BusyRetry } from "@/components/busy-retry";
 
@@ -58,7 +60,7 @@ export default async function RootLayout({
       data-theme={theme}
       className={`${sans.variable} ${mono.variable} ${persian.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice} {...(brand === "cloudagent" ? { brand, words } : {})}><DirectionProvider dir={currentDir()}>{children}<BusyRetry /></DirectionProvider></PageLocale></body>
+      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice} {...(brand === "cloudagent" ? { brand, words } : {})}><DirectionProvider dir={currentDir()}><WordsProvider words={kitWords()}>{children}<BusyRetry /></WordsProvider></DirectionProvider></PageLocale></body>
     </html>
   );
 }

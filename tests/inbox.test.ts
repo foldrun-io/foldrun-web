@@ -144,14 +144,15 @@ const waitingRun = (id: string, extra: object, flow = "other") =>
   } as never);
 
 test("your run's ask: is a question for you; its approval is news, and someone else's", async () => {
-  waitingRun("run-asks", { ask: "Which city?" });
-  waitingRun("run-gated", { approve: true });
+  waitingRun("run-asks", { ask: "Which city?", gate: { id: "sg-asks", at: ago(4) } });
+  waitingRun("run-gated", { approve: true, gate: { id: "sg-gated", at: ago(4) } });
   waitingRun("run-both", { ask: "Which city?", approve: true });
   const at = (id: string, v: Awaited<ReturnType<typeof inboxFor>>) => v.items.find((i) => i.id === `gate:desk/${id}/0`);
   const mine = await inboxFor("acme", ANA, null, { role: "editor" });
   assert.deepEqual([at("run-asks", mine)?.kind, at("run-asks", mine)?.why, at("run-asks", mine)?.title], ["question", "your run asked", "other — writer asks a question"]);
   assert.deepEqual([at("run-gated", mine)?.kind, at("run-gated", mine)?.why], ["approval", "your run — someone else decides its gate"]);
   assert.equal(at("run-both", mine)?.kind, "approval", "with an approval too, it stays one");
+  assert.deepEqual([at("run-asks", mine)?.question, at("run-asks", mine)?.gate, at("run-gated", mine)?.gate, at("run-gated", mine)?.question], ["sg-asks", undefined, "sg-gated", undefined], "each item gives the id that answers it");
   const gate = async (id: string, email: string) => (await pendingForPeople("acme", null, { email, role: "editor" })).approvals.find((g) => g.runId === id);
   assert.deepEqual([(await gate("run-asks", ANA))?.asked, (await gate("run-asks", ANA))?.needsSecondPerson], [true, undefined]);
   assert.deepEqual([(await gate("run-gated", ANA))?.asked, (await gate("run-gated", ANA))?.needsSecondPerson], [false, true]);

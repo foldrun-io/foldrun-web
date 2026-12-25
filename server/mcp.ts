@@ -160,7 +160,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "inbox_list",
     title: "Inbox",
     description:
-      "What waits on the person across their projects, newest first: approvals (a run parked on a gate), questions an agent is asking mid-run, open issues, proposed fixes and their failed runs. Each item has an id, kind, project, title and detail. By default the items assigned to them and the runs they started.",
+      "What waits on the person across their projects, newest first: approvals (a run parked on a gate), questions an agent is asking mid-run, open issues, proposed fixes and their failed runs. Each item has an id, kind, project, title and detail; a question's `question` is what question_answer takes, an approval's `gate` what approval_decide takes. By default the items assigned to them and the runs they started.",
     inputSchema: obj({
       bucket: { type: "string", enum: ["mine", "started", "organization", "all"], description: "mine: assigned to you; started: runs you started; organization: the rest; all" },
       kind: { type: "string", enum: ["approval", "question", "issue", "proposal", "run"], description: "only this kind" },
@@ -393,7 +393,7 @@ export const MCP_TOOLS: McpTool[] = [
         decision: { type: "string", enum: ["approve", "reject"] },
         note: str("why, kept on the run"),
         at: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run, from 0), when several are" },
-        gate: str("the gate's id (sg-…, from approval_list): decides that opening only, refused when it was answered or the agent has stopped there again since"),
+        gate: str("the gate's id (sg-…, from approval_list or an inbox_list item's `gate`): decides that opening only, refused when it was answered or the agent has stopped there again since"),
         all: { type: "boolean", description: "true: decide every agent waiting on a person at once" },
       },
       ["project", "run_id", "decision"],
@@ -416,7 +416,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "question_answer",
     title: "Answer an agent's question",
     description:
-      "Answer a question a run is waiting on: one an agent asked mid-run, or a flow's `ask:` step. The run carries on within seconds. `question` is its id from approval_list or inbox_list (q_… or, for a flow's step, the gate's sg-…). The first answer wins.",
+      "Answer a question a run is waiting on: one an agent asked mid-run, or a flow's `ask:` step. The run carries on within seconds. `question` is its id from approval_list, or an inbox_list item's `question` (q_… or, for a flow's step, sg-…). The first answer wins.",
     inputSchema: obj({ project: WS, run_id: RUN, question: str("the question's id"), answer: str("the answer, in words or one of its options") }, ["project", "run_id", "question", "answer"]),
     read: false,
     call: (a) => ({
