@@ -268,7 +268,7 @@ export default async function AgentPage({
                       </p>
                     </div>
                     <span className="hidden shrink-0 text-sm tabular-nums text-fg-muted sm:block">{s.costUsd ? <>{money(s.costUsd)}<EstimatedCost when={s.costEstimated} /></> : "—"}</span>
-                    <LocalTime iso={s.startedAt} options={WHEN} className="w-28 shrink-0 text-end text-sm tabular-nums text-fg-muted" />
+                    <LocalTime iso={s.startedAt} options={WHEN} className="min-w-28 shrink-0 whitespace-nowrap text-end text-sm tabular-nums text-fg-muted" />
                   </li>
                 ))}
               </ul>
@@ -287,7 +287,7 @@ export default async function AgentPage({
           <SettingsCard
             danger
             title={$t("workspace.agents-agent-page.deleteAgent")}
-            description={callers.length ? $t("workspace.agents-agent-page.deletingItBreaksThatStepThrough", { v0: String(callers.length === 1 ? $t("workspace.agents-agent-page.theFlow") : $t("workspace.agents-agent-page.theFlows")), v1: String(callers.join(", ")) }) : $t("workspace.agents-agent-page.itsFolderIsRemovedFromThe")}
+            description={callers.length ? $t("workspace.agents-agent-page.deletingItBreaksThatStepThrough", { callers: callers.join(", ") }) : $t("workspace.agents-agent-page.itsFolderIsRemovedFromThe")}
             footer={
               <DeleteButton
                 variant="button"

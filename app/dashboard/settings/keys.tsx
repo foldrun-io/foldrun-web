@@ -3,7 +3,7 @@
 import { useCreditsRate } from "@/components/credits-rate";
 import { withLearnMore } from "@/components/learn-more";
 import { labelOf, ROLE_LABEL } from "@/components/value-labels";
-import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList } from "@/i18n";
+import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList, digits } from "@/i18n";
 import { keyEnvName } from "@/components/a2a-model";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
@@ -267,25 +267,31 @@ export function KeyManager({
     }
   };
 
-  const revoke = async (id: string) => {
+  const revoke = async (id: string, name: string) => {
     if (!(await confirm({
-      title: $t("settings.keys.revokeThisKey"),
+      title: $t("settings.keys.revokeThisKey", { name }),
       body: $t("settings.keys.clientsUsingItStopWorkingImmediately"),
       confirmLabel: $t("settings.keys.revoke"),
     }))) return;
-    await fetch("/v1/keys", {
+    setRowError(null);
+    const res = await fetch("/v1/keys", {
       method: "DELETE",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ tenant, id }),
-    });
+    }).catch(() => null);
+    if (!res?.ok) {
+      const said = (await res?.json().catch(() => null)) as { error?: string } | null | undefined;
+      setRowError({ id, message: said?.error ?? $t("settings.keys.couldNotRevokeKey") });
+      return;
+    }
     router.refresh();
   };
 
   // Delete (17 Nov 2026): a live key is revoked in the same moment; a revoked
   // or expired one just leaves the list. The audit log keeps the record.
-  const remove = async (id: string, live: boolean) => {
+  const remove = async (id: string, live: boolean, name: string) => {
     if (!(await confirm({
-      title: $t("settings.keys.deleteThisKey"),
+      title: $t("settings.keys.deleteThisKey", { name }),
       body: live ? $t("settings.keys.deleteLiveKeyBody") : $t("settings.keys.deleteRevokedKeyBody"),
       confirmLabel: $t("settings.keys.delete"),
     }))) return;
@@ -644,7 +650,7 @@ export function KeyManager({
       <section className="min-w-0 space-y-3">
         <div className="flex items-end justify-between gap-2 px-1">
           <h2 className="text-base font-medium text-fg">{$t("settings.keys.keys")}</h2>
-          <span className="text-sm tabular-nums text-fg-muted">{keys.length}</span>
+          <span className="text-sm tabular-nums text-fg-muted">{digits(keys.length)}</span>
         </div>
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {keys.length === 0 ? (
@@ -690,9 +696,9 @@ export function KeyManager({
                       </p>
                       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-fg-muted">
                         {k.purpose === "a2a" && k.a2a && (
-                          <Tooltip label={$t("settings.keys.theFlowsThisKeyMayCall", { workspace: String(k.a2a.workspace), maxTasks: String(k.a2a.maxTasks) })}>
+                          <Tooltip label={$t("settings.keys.theFlowsThisKeyMayCall", { workspace: String(k.a2a.workspace), maxTasks: k.a2a.maxTasks })}>
                             <span>
-                              {$t("settings.keys.open", { workspace: k.a2a.workspace, join: k.a2a.flows.join(", "), maxTasks: String(k.a2a.maxTasks) })}
+                              {$t("settings.keys.open", { workspace: k.a2a.workspace, join: k.a2a.flows.join(", "), maxTasks: k.a2a.maxTasks })}
                             </span>
                           </Tooltip>
                         )}
@@ -908,11 +914,11 @@ export function KeyManager({
                           </Button>
                         )}
                         {!k.revokedAt && (
-                          <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => revoke(k.id)}>
+                          <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => revoke(k.id, k.label)}>
                             {$t("settings.keys.revoke")}
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => remove(k.id, !k.revokedAt && !expired)}>
+                        <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => remove(k.id, !k.revokedAt && !expired, k.label)}>
                           {$t("settings.keys.delete")}
                         </Button>
                       </div>

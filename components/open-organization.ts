@@ -33,12 +33,14 @@ export function leaveFor(path: string, { replace = false }: { replace?: boolean 
 
 /** Sign out here and in every tab of this browser. A new document, never a
  *  router push: the router keeps the pages it has drawn, and Back showed them
- *  to a browser that was signed out (25 Dec 2026). */
-export async function signOut(): Promise<void> {
+ *  to a browser that was signed out (25 Dec 2026). False when the server
+ *  refused or did not answer: the person is still signed in. */
+export async function signOut(): Promise<boolean> {
   const res = await fetch("/v1/auth/logout", { method: "POST" }).catch(() => null);
-  // Not signed out: the page as it stands, not a sign-in page that says otherwise.
-  if (!res?.ok) return window.location.reload();
+  // Not signed out: the page stays as it stands, and the caller says so.
+  if (!res?.ok) return false;
   leaveFor("/login", { replace: true });
+  return true;
 }
 
 /** This tab is on its way to another page already. */

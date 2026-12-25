@@ -72,6 +72,7 @@
     "sameAsTheWindowBefore": "same as the window before",
     "slowestP95": "Slowest p95",
     "spendPerDay": "spend per day",
+    "startToFinish": "start to finish",
     "steady": "steady",
     "step": "{steps} agent{steps, plural, one {} other {s}}",
     "step2": "{runId} · agent {step}",

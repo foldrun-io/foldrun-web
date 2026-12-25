@@ -280,6 +280,9 @@ function GeneralTab({ tenant, qs, timezone, profile }: { tenant: string; qs: str
   );
 }
 
+/** The registry's own examples (platform flags.ts): they turn nothing on. */
+const EXAMPLE_FLAGS = new Set(["example-flag", "example-beta"]);
+
 async function AdvancedTab({ tenant, qs, amp, workspaces, isOwner, manageGit }: { tenant: string; qs: string; amp: string; workspaces: string[] | null; isOwner: boolean; manageGit: boolean }) {
   const flags = await effectiveFlags(tenant);
   const closeRequestedAt = platform.edition() === "hosted" ? ((await adminState(tenant)).closeRequested?.at ?? null) : null;
@@ -289,7 +292,7 @@ async function AdvancedTab({ tenant, qs, amp, workspaces, isOwner, manageGit }: 
         <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">{brandWords().cli} organization beta on</code>}>
           <BetaFeatures
             initial={await betaProgram(tenant)}
-            flags={flags.filter((f) => f.beta).map(({ name, description, on, source }) => ({ name, description, on, source }))}
+            flags={flags.filter((f) => f.beta && !EXAMPLE_FLAGS.has(f.name)).map(({ name, description, on, source }) => ({ name, description, on, source }))}
             canChange={await canJoinBeta()}
           />
         </SettingsCard>
@@ -298,7 +301,7 @@ async function AdvancedTab({ tenant, qs, amp, workspaces, isOwner, manageGit }: 
       <SettingsSection id="flags">
         <SettingsCard title={$t("settings.page.featureFlags")} description={withLearnMore($t("settings.page.featuresThePlatformTurnsOnAccount"), "feature-flags")} hint={<code className="font-mono text-xs">{brandWords().cli} flags</code>} flush>
           <ul className="divide-y divide-line">
-            {flags.map((f) => (
+            {flags.filter((f) => !EXAMPLE_FLAGS.has(f.name)).map((f) => (
               <li key={f.name} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 sm:px-6">
                 <div className="min-w-0">
                   <p className="font-mono text-sm text-fg">{f.name}</p>
@@ -581,7 +584,7 @@ async function ApiTab({
         />
       </SettingsSection>
 
-      <SettingsSection id="using-a-key">
+      <SettingsSection id="using-a-key" className="pt-6">
         <SettingsCard title={$t("settings.page.usingAKey")} description={$t("settings.page.setItInTheShellThen")} flush>
           <pre className="overflow-x-auto bg-sunken px-5 py-4 font-mono text-xs leading-relaxed text-fg-secondary sm:px-6">
             {`export ${w.env}_TOKEN=fr_api_...
@@ -830,32 +833,35 @@ function SecurityTab({ tenant, qs }: { tenant: string; qs: string }) {
   const keySource = masterKeySource();
   return (
     <SettingsSection id="security">
-      <SettingsCard title={$t("settings.page.thisInstall")} description={$t("settings.page.twoFactsThatDecideWhetherIt")} flush>
-        <div className="divide-y divide-line">
-          <StatusRow
-            ok={authRequired}
-            title={authRequired ? $t("settings.page.everyApiRequestNeedsAKey") : $t("settings.page.authIsDisabledForLocalDevelopment")}
-            detail={
-              authRequired
-                ? $t("settings.page.theXFoldrunTenantHeaderAlone")
-                : $t("settings.page.foldrunDevNoAuth1Is")
-            }
-          />
-          <StatusRow
-            ok={keySource.source === "env"}
-            title={keySource.source === "env" ? $t("settings.page.theMasterKeyComesFromThe") : $t("settings.page.theMasterKeyIsStoredOn")}
-            detail={
-              keySource.source === "env" ? (
-                $t("settings.page.foldrunSecretKeyIsSetSo")
-              ) : (
-                <>
-                  {$rich("settings.page.theKeyThatDecryptsEverySecret", { tenant: tenant, code: (chunks) => <code className="break-all font-mono">{chunks}</code>, code2: (chunks) => <code className="font-mono">{chunks}</code> })}
-                </>
-              )
-            }
-          />
-        </div>
-      </SettingsCard>
+      {/* Facts for whoever runs the server; nobody else can act on them. */}
+      {platform.edition() !== "hosted" && (
+        <SettingsCard title={$t("settings.page.thisInstall")} description={$t("settings.page.twoFactsThatDecideWhetherIt")} flush>
+          <div className="divide-y divide-line">
+            <StatusRow
+              ok={authRequired}
+              title={authRequired ? $t("settings.page.everyApiRequestNeedsAKey") : $t("settings.page.authIsDisabledForLocalDevelopment")}
+              detail={
+                authRequired
+                  ? $t("settings.page.theXFoldrunTenantHeaderAlone")
+                  : $t("settings.page.foldrunDevNoAuth1Is")
+              }
+            />
+            <StatusRow
+              ok={keySource.source === "env"}
+              title={keySource.source === "env" ? $t("settings.page.theMasterKeyComesFromThe") : $t("settings.page.theMasterKeyIsStoredOn")}
+              detail={
+                keySource.source === "env" ? (
+                  $t("settings.page.foldrunSecretKeyIsSetSo")
+                ) : (
+                  <>
+                    {$rich("settings.page.theKeyThatDecryptsEverySecret", { tenant: tenant, code: (chunks) => <code className="break-all font-mono">{chunks}</code>, code2: (chunks) => <code className="font-mono">{chunks}</code> })}
+                  </>
+                )
+              }
+            />
+          </div>
+        </SettingsCard>
+      )}
       <SettingsCard
         title={$t("settings.page.auditLog")}
         description={$t("settings.page.signInsKeysInvitesSecretsBy")}

@@ -103,7 +103,7 @@ export function ModelKey({
   const status =
     model.runsOn === "foldrun"
       ? fm.refused || !chosen?.available
-        ? { label: $t("settings.model-key.foldrunSModelsRefused"), variant: "bad" as const, text: $t("settings.model-key.runsAreRefusedUntilThisIs", { v0: String(chosen?.title ?? model.supply), v1: String(fm.refused ?? chosen?.reason ?? $t("settings.model-key.notAvailable2")) }) }
+        ? { label: $t("settings.model-key.foldrunSModelsRefused"), variant: "bad" as const, text: $t("settings.model-key.runsAreRefusedUntilThisIs", { own: ownKeys ? "yes" : "no", v0: String(chosen?.title ?? model.supply), v1: String(fm.refused ?? chosen?.reason ?? $t("settings.model-key.notAvailable2")) }) }
         : { label: $t("settings.model-key.foldrunSModels"), variant: "good" as const, text: $t("settings.model-key.billedInCreditsAtThePrice", { title: String(chosen.title) }) }
       : model.runsOn === "subscription"
       ? { label: $t("settings.model-key.claudeSubscription"), variant: "good" as const, text: oneWallet ? $t("settings.model-key.subscriptionWallet") : $t("settings.model-key.claudeOnYourClaudeCodePlan") }
@@ -116,15 +116,14 @@ export function ModelKey({
   return (
     <SettingsCard
       id="model-key"
-      title={$t("settings.model-key.modelKey")}
+      title={ownKeys ? $t("settings.model-key.modelKey") : $t("settings.model-key.models")}
       description={$t("settings.model-key.whatEveryStepOnThisAccount")}
-      hint={error ? <span role="alert" className="text-danger">{error}</span> : <>{$rich("settings.model-key.anAgentTermOrAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
+      hint={error ? <span role="alert" className="text-danger">{error}</span> : !ownKeys ? undefined : <>{$rich("settings.model-key.anAgentTermOrAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunken px-3 py-2">
         <Chip tone={status.variant}>{status.label}</Chip>
         <span className="min-w-0 break-all font-mono text-xs text-fg-muted">{status.text}</span>
       </div>
-      {!ownKeys && <p className="mt-3 text-sm text-fg-muted">{$t("settings.model-key.ownKeysOff")}</p>}
       {!ownKeys && model.runsOn === "none" && (
         <p className="mt-2 text-sm text-fg-muted">{$rich("settings.model-key.pickAPlan", { link: (chunks) => <Link href="/dashboard/billing/plans" className="underline underline-offset-2">{chunks}</Link> })}</p>
       )}

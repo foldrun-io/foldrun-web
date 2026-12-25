@@ -6,12 +6,13 @@
 // A webhook.before hook is tested everywhere: it runs in a sandboxed engine, and
 // its answer is what the sender would hear (refused, a reply, a run or not).
 
-import { $t } from "@/i18n";
+import { $t, brandWords } from "@/i18n";
 import { useState } from "react";
 import { Play } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
 import { Textarea } from "@foldrun/ui/react/input";
 import { Callout } from "@foldrun/ui/react/page";
+import { CopyBlock } from "@foldrun/ui/react/copy-block";
 
 interface Answer {
   ok: boolean;
@@ -45,6 +46,7 @@ export function HookTest({
   hook,
   sample,
   initiallyOpen = false,
+  testable = true,
 }: {
   workspace: string;
   tenant: string;
@@ -52,6 +54,9 @@ export function HookTest({
   sample: string;
   /** Open with the event box showing — where the test has a pane of its own. */
   initiallyOpen?: boolean;
+  /** Whether this server can run the hook (server/hooks.ts hookTestableHere).
+   *  False: how to test it is said, and no button that would refuse. */
+  testable?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [event, setEvent] = useState(sample);
@@ -88,8 +93,27 @@ export function HookTest({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="text-xs font-medium text-fg-muted hover:text-fg">
-        {$t("components.hook-test.test")}
+        {testable ? $t("components.hook-test.test") : $t("components.hook-test.howToTest")}
       </button>
+    );
+  }
+  if (!testable) {
+    const { cli } = brandWords();
+    return (
+      <div className={initiallyOpen ? "space-y-3 text-sm text-fg-muted" : "mt-2 space-y-2 text-start text-xs text-fg-muted"}>
+        <p>{$t("components.hook-test.elsewhere")}</p>
+        <CopyBlock
+          items={[
+            { label: $t("components.hook-test.onYourComputer"), value: `${cli} hook test ${hook}` },
+            { label: $t("components.hook-test.withATestRun"), value: `${cli} invoke <flow> --to ${workspace} --test --wait` },
+          ]}
+        />
+        {!initiallyOpen && (
+          <button type="button" onClick={() => setOpen(false)} className="hover:text-fg">
+            {$t("components.hook-test.close")}
+          </button>
+        )}
+      </div>
     );
   }
   const a = result?.kind === "answer" ? result.answer : null;
@@ -136,7 +160,7 @@ export function HookTest({
                   ? $t("components.hook-test.refused", { status: String(a.refuse.status ?? ""), reason: a.refuse.reason })
                   : $t("components.hook-test.startsRun", { start: a.start ? "yes" : "no" })
                 : $t("components.hook-test.decision", { decision: a.decision === "deny" || a.decision === "allow" ? a.decision : "ok" })}
-            <span className="ms-2 font-normal text-fg-muted">{$t("components.hook-test.ms", { ms: String(a.ms) })}</span>
+            <span className="ms-2 font-normal text-fg-muted">{$t("components.hook-test.ms", { ms: a.ms })}</span>
           </p>
           {a.reason && <p>{$t("components.hook-test.reason", { reason: a.reason })}</p>}
           {a.input !== undefined && <p className="break-all font-mono">{$t("components.hook-test.input", { stringify: typeof a.input === "string" ? a.input : JSON.stringify(a.input) })}</p>}

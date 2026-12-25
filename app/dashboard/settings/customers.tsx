@@ -127,7 +127,7 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LABELS.map(({ key, label, hint }) => (
-          <Field key={key} label={label} hint={$t("settings.customers.default", { hint: String(hint), v1: String(defaults[key]) })}>
+          <Field key={key} label={label} hint={$t("settings.customers.default", { hint: String(hint), v1: defaults[key] })}>
             <Input
               inputMode="numeric"
               value={draft[key]}

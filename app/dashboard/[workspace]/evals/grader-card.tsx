@@ -8,7 +8,7 @@
 import { useCreditsRate } from "@/components/credits-rate";
 import { PathRename } from "@/components/path-rename";
 import { EVAL_RESULT_LABEL, labelOf } from "@/components/value-labels";
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, figure } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -27,7 +27,7 @@ import type { EvalInfo } from "@/lib/evals";
 import type { Grade, GradeSummary } from "@/lib/grades";
 import { costAt } from "@/components/money";
 
-const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
+const pct = (r: number | null) => (r === null ? "—" : figure(`${Math.round(r * 100)}%`));
 
 /** The reason a grade failed, in one line: the first check that did not pass. */
 export function gradeReason(g: Grade): string {
@@ -115,7 +115,7 @@ export function GraderDetail({
         badge={
           <>
             {summary.graded > 0 ? (
-              <Tooltip label={$t("workspace.evals-grader-card.passedFailedIn7DaysOver", { passed: String(week.passed), failed: String(week.failed), v2: String(pct(summary.rate)) })}>
+              <Tooltip label={$t("workspace.evals-grader-card.passedFailedIn7DaysOver", { passed: week.passed, failed: week.failed, v2: String(pct(summary.rate)) })}>
                 <span>
                   <Chip tone={rateTone(week.rate)}>{$t("workspace.evals-grader-card.passing7Days", { pct: pct(week.rate) })}</Chip>
                 </span>
@@ -162,7 +162,7 @@ export function GraderDetail({
               label: $t("workspace.evals-grader-card.grades"),
               value: (
                 <Tooltip label={$t("workspace.evals-grader-card.theShareOfFinishedRunsThis")}>
-                  <span>{$t("workspace.evals-grader-card.ofRuns", { sample: String(info.sample) })}</span>
+                  <span>{$t("workspace.evals-grader-card.ofRuns", { sample: info.sample })}</span>
                 </Tooltip>
               ),
             },
@@ -170,8 +170,8 @@ export function GraderDetail({
             {
               label: $t("workspace.evals-grader-card.proposesAFix"),
               value: info.improve ? (
-                <Tooltip label={$t("workspace.evals-grader-card.aFixIsProposedOnceGraded", { improve: String(info.improve) })}>
-                  <span>{$t("workspace.evals-grader-card.afterFailures", { improve: String(info.improve) })}</span>
+                <Tooltip label={$t("workspace.evals-grader-card.aFixIsProposedOnceGraded", { improve: info.improve })}>
+                  <span>{$t("workspace.evals-grader-card.afterFailures", { improve: info.improve })}</span>
                 </Tooltip>
               ) : $t("workspace.evals-grader-card.onlyWhenAsked"),
             },
@@ -189,7 +189,7 @@ export function GraderDetail({
           <Panel title={$t("workspace.evals-grader-card.perDay")} description={$t("workspace.evals-grader-card.aBarPerDayGradedPassed")}>
             <div className="flex h-16 items-end gap-1 overflow-x-auto" aria-label={$t("workspace.evals-grader-card.gradesPerDayPassedOverFailed")}>
               {days.map((d) => (
-                <Tooltip key={d.day} label={$t("workspace.evals-grader-card.passedFailedOf", { day: String(d.day), passed: String(d.passed), failed: String(d.failed), graded: String(d.graded) })}>
+                <Tooltip key={d.day} label={$t("workspace.evals-grader-card.passedFailedOf", { day: String(d.day), passed: d.passed, failed: d.failed, graded: d.graded })}>
                   <div className="flex w-3 shrink-0 flex-col justify-end gap-px">
                     <div className="rounded-t-sm bg-danger" style={{ height: `${(d.failed / tallest) * 64}px` }} />
                     <div className="rounded-b-sm bg-success" style={{ height: `${(d.passed / tallest) * 64}px` }} />

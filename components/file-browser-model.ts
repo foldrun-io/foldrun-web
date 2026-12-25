@@ -1,5 +1,5 @@
 import { GENERATE_TEMPLATES, generateName } from "@/lib/generate-input";
-import { $t, localizedList } from "@/i18n";
+import { $t, localizedList, figure } from "@/i18n";
 // The storage browser's rules, apart from React: what kind a file is, how
 // old, where it came from, whether it is shared, and what a search keeps.
 
@@ -124,7 +124,8 @@ export function fmtAge(iso: string, now: number): string {
   return $t("components.file-browser-model.moAgo", { v0: Math.round(d / 30) });
 }
 
-export function fmtSize(n: number): string {
+export const fmtSize = (n: number): string => figure(fmtSizePlain(n));
+function fmtSizePlain(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;

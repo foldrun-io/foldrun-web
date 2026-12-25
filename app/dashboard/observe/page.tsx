@@ -7,7 +7,8 @@
 // run outcomes through server/run-lite.ts, steps and tools through
 // platform/observe.ts, shaped by components/account-observe-model.ts.
 
-import { $t, localizedList } from "@/i18n";
+import { dayTick } from "@/components/dates";
+import { $t, localizedList, digits, figure } from "@/i18n";
 import { AccountToolsTable } from "@/components/observe-tools";
 import { cachedAccountInsights } from "@/server/insights";
 import { moneyShortAt } from "@/components/money";
@@ -40,7 +41,7 @@ const WINDOWS = localizedList(() => [
 // Credits charged (FOL-54): the ledger's figure, list price for a run not
 // settled yet — what the account pays, never token cost.
 const money = (v: number) => moneyShortAt(v, creditsRate());
-const pctOf = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+const pctOf = (v: number | null) => (v === null ? "—" : figure(`${Math.round(v * 100)}%`));
 const secs = (v: number | null) => (v === null ? "—" : fmtSpan(v * 1000));
 const none = <span className="text-fg-subtle">—</span>;
 
@@ -84,7 +85,7 @@ function OutcomeChart({ days, tz }: { days: DayBucket[]; tz: string }) {
         {days.map((d) => {
           const parts = { good: d.good, attention: d.attention, desk: d.failed - d.platform, platform: d.platform };
           const total = d.good + d.attention + d.failed + d.other;
-          const title = $t("observe.page.runSucceededBlockedBadFailedDesk", { day: String(d.day), total: String(total), v2: total, good: String(d.good), attention: String(d.attention), v5: String(d.failed - d.platform), platform: String(d.platform), v7: String(money(d.spendUsd)) });
+          const title = $t("observe.page.runSucceededBlockedBadFailedDesk", { day: String(d.day), total: total, v2: total, good: d.good, attention: d.attention, v5: d.failed - d.platform, platform: d.platform, v7: String(money(d.spendUsd)) });
           return (
             <Tooltip key={d.day} label={title}>
               <div className="flex h-full min-w-0 flex-1 flex-col-reverse gap-[2px] rounded-t hover:bg-sunken">
@@ -99,7 +100,7 @@ function OutcomeChart({ days, tz }: { days: DayBucket[]; tz: string }) {
       <div className="mt-1.5 flex gap-1 text-xs tabular-nums text-fg-subtle">
         {days.map((d, i) => (
           <div key={d.day} className="min-w-0 flex-1 truncate text-center">
-            {!dense || i % 5 === 0 || i === days.length - 1 ? d.day.slice(5).replace("-", "/") : ""}
+            {!dense || i % 5 === 0 || i === days.length - 1 ? dayTick(d.day) : ""}
           </div>
         ))}
       </div>
@@ -115,7 +116,7 @@ function SpendChart({ days }: { days: DayBucket[] }) {
       <ChartLegend
         className="mb-4"
         items={[{ key: "spend", label: $t("observe.page.spendPerDay"), swatch: "bg-sky-500" }]}
-        aside={peak && peak.spendUsd > 0 ? $t("observe.page.peakOn", { v0: String(money(peak.spendUsd)), v1: String(peak.day.slice(5).replace("-", "/")) }) : undefined}
+        aside={peak && peak.spendUsd > 0 ? $t("observe.page.peakOn", { v0: String(money(peak.spendUsd)), v1: dayTick(peak.day) }) : undefined}
       />
       <div className="flex h-36 items-end gap-1 border-b border-line">
         {days.map((d) => (
@@ -194,10 +195,10 @@ export default async function AccountObservePage({ searchParams }: { searchParam
 
         <StatGrid className="xl:grid-cols-5">
           <Stat label={$t("observe.page.completed")} value={pctOf(k.rate)} tone={k.rate !== null && k.rate < 0.8 ? "danger" : undefined} sub={<Delta now={k.rate} before={k.prevRate} upIsGood as="pts" />} />
-          <Stat label={$t("observe.page.runs")} value={k.runs} sub={$t("observe.page.finishedGoing", { finished: String(k.finished), v1: String(k.runs - k.finished) })} />
-          <Stat label={$t("observe.page.wentWrong")} value={wrong} tone={wrong > 0 ? "danger" : "success"} sub={$t("observe.page.deskPlatform", { deskFailures: String(k.deskFailures), platformFailures: String(k.platformFailures) })} />
+          <Stat label={$t("observe.page.runs")} value={k.runs} sub={$t("observe.page.finishedGoing", { finished: k.finished, v1: k.runs - k.finished })} />
+          <Stat label={$t("observe.page.wentWrong")} value={wrong} tone={wrong > 0 ? "danger" : "success"} sub={$t("observe.page.deskPlatform", { deskFailures: k.deskFailures, platformFailures: k.platformFailures })} />
           <Stat label={$t("observe.page.charged")} value={money(k.spendUsd)} sub={<Delta now={k.spendUsd} before={previous.runs ? k.prevSpendUsd : null} upIsGood={false} as="money" />} />
-          <Stat label={$t("observe.page.medianRun")} value={secs(k.medianSecs)} sub={k.medianSecs === null ? $t("observe.page.fewerThan5FinishedRuns") : "start to finish"} />
+          <Stat label={$t("observe.page.medianRun")} value={secs(k.medianSecs)} sub={k.medianSecs === null ? $t("observe.page.fewerThan5FinishedRuns") : $t("observe.page.startToFinish")} />
         </StatGrid>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -232,7 +233,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                   <p className="flex flex-wrap gap-x-3 text-xs">
                     {i.evidence.map((e) => (
                       <Link key={`${e.runId}/${e.step}`} href={runHref(e.workspace, e.runId, tenant)} className="font-mono text-fg-muted hover:text-fg hover:underline">
-                        {$t("observe.page.step2", { runId: e.runId, step: String(e.step) })}
+                        {$t("observe.page.step2", { runId: e.runId, step: e.step })}
                       </Link>
                     ))}
                   </p>
@@ -266,7 +267,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                           <span className="font-medium text-fg">{c.label}</span>
                         </span>
                       </TD>
-                      <TD className="text-end align-top tabular-nums text-fg">{c.count}</TD>
+                      <TD className="text-end align-top tabular-nums text-fg">{digits(c.count)}</TD>
                       <TD className="align-top">
                         <div className="flex max-w-[16rem] flex-wrap gap-1">
                           {c.desks.map((d) => (
@@ -332,7 +333,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                       ) : (
                         <span className={`inline-flex items-center gap-0.5 ${trend > 0 ? "text-success" : "text-danger"}`}>
                           {trend > 0 ? <ArrowUpRight className="size-3.5" aria-label="up" /> : <ArrowDownRight className="size-3.5" aria-label="down" />}
-                          {$t("observe.page.pts", { round: String(Math.round(Math.abs(trend) * 100)) })}
+                          {$t("observe.page.pts", { round: Math.round(Math.abs(trend) * 100) })}
                         </span>
                       )}
                     </TD>
@@ -341,15 +342,15 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                         <span className="text-fg-subtle">0</span>
                       ) : (
                         <Link href={d.lastBad ? runHref(d.workspace, d.lastBad.id, tenant) : `/dashboard/${d.workspace}/runs${qs}`} className="hover:underline">
-                          <span className="font-medium text-danger">{d.deskFailures}</span>
-                          {d.platformFailures > 0 && <span className="text-fg-muted">{" "}{$t("observe.page.platform", { platformFailures: String(d.platformFailures) })}</span>}
+                          <span className="font-medium text-danger">{digits(d.deskFailures)}</span>
+                          {d.platformFailures > 0 && <span className="text-fg-muted">{" "}{$t("observe.page.platform", { platformFailures: d.platformFailures })}</span>}
                         </Link>
                       )}
                     </TD>
                     <TD>
                       {d.worst ? (
                         <span className="text-fg-secondary">
-                          {d.worst.what} <span className="text-fg-subtle">×{d.worst.count}</span>
+                          {d.worst.what} <span className="text-fg-subtle">×{digits(d.worst.count)}</span>
                         </span>
                       ) : (
                         none
@@ -391,10 +392,10 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                         <span className="block text-xs text-fg-subtle">{a.workspace}</span>
                       </TD>
                       <TD className={`text-end tabular-nums ${a.failed ? "font-medium text-danger" : "text-fg-subtle"}`}>
-                        {a.failed}
-                        <span className="font-normal text-fg-subtle">/{a.steps}</span>
+                        {digits(a.failed)}
+                        <span className="font-normal text-fg-subtle">/{digits(a.steps)}</span>
                       </TD>
-                      <TD className={`text-end tabular-nums ${a.retried ? "text-warning" : "text-fg-subtle"}`}>{a.retried}</TD>
+                      <TD className={`text-end tabular-nums ${a.retried ? "text-warning" : "text-fg-subtle"}`}>{digits(a.retried)}</TD>
                       <TD className="text-end tabular-nums text-fg-muted">{secs(a.seconds.p50)}</TD>
                       <TD className="text-end tabular-nums text-fg-muted">{money(a.chargedUsd ?? 0)}</TD>
                     </TR>

@@ -129,7 +129,7 @@ export async function IssuesView({ tenant = "default", status: statusParam, work
                         <Chip>
                           {labelOf(ISSUE_STATUS_LABEL, i.status)}
                           {i.snoozedUntil ? $rich("issues.page.untilTime", { time: $el(<LocalTime iso={i.snoozedUntil} />) }) : null}
-                          {i.snoozedFor ? $t("issues.page.forMore", { snoozedFor: String(i.snoozedFor) }) : ""}
+                          {i.snoozedFor ? $t("issues.page.forMore", { snoozedFor: i.snoozedFor }) : ""}
                           {i.resolved?.by.startsWith("auto:") ? $t("issues.page.autoALaterRunWentFine") : ""}
                         </Chip>
                       )}
@@ -168,7 +168,7 @@ export async function IssuesView({ tenant = "default", status: statusParam, work
                               </Link>
                             ),
                           )}
-                          {i.runs.length > 6 && <span className="text-fg-subtle">{$t("issues.page.andMore", { count: String(i.count - 6) })}</span>}
+                          {i.runs.length > 6 && <span className="text-fg-subtle">{$t("issues.page.andMore", { count: i.count - 6 })}</span>}
                         </p>
                         {i.history.length > 0 && (
                           <ol className="space-y-0.5 border-t border-line pt-2 text-xs text-fg-muted">

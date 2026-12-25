@@ -93,7 +93,7 @@ export function EvalDetail({
         title={info.name}
         badge={
           <>
-            {result && <Chip tone={result.failed === 0 ? "good" : "bad"}>{$t("workspace.evals-eval-card.passing", { passed: String(result.passed), passed2: String(result.passed + result.failed) })}</Chip>}
+            {result && <Chip tone={result.failed === 0 ? "good" : "bad"}>{$t("workspace.evals-eval-card.passing", { passed: result.passed, passed2: result.passed + result.failed })}</Chip>}
             {result?.error && <Chip tone="bad">{$t("workspace.evals-eval-card.couldNotRun")}</Chip>}
             {info.trigger === "manual" && (
               <Tooltip label={$t("workspace.evals-eval-card.notRunAfterADeployA")}>

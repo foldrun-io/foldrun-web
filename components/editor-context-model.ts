@@ -62,7 +62,7 @@ function limitsTitle(v: unknown): string | null {
 export function computeLabel(raw: unknown): string | null {
   const { value: { vcpu, memGiB, diskGiB } } = readCompute(raw, "agent");
   const parts = [
-    vcpu !== undefined ? $t("components.editor-context-model.computeVcpu", { n: String(vcpu) }) : null,
+    vcpu !== undefined ? $t("components.editor-context-model.computeVcpu", { n: vcpu }) : null,
     memGiB !== undefined ? `${memGiB}Gi` : null,
     diskGiB !== undefined ? $t("components.editor-context-model.computeDisk", { n: `${diskGiB}Gi` }) : null,
   ].filter(Boolean);

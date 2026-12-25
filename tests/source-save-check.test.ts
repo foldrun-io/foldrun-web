@@ -42,7 +42,9 @@ test("with check: true, a save the deploy would refuse is refused with the issue
   const r = await put({ path: "flows/daily.md", content: "---\nname: daily\ntrigger: manual\n---\n\n1. [[ghost]] — write\n", check: true });
   assert.equal(r.status, 422);
   assert.match(r.body.error ?? "", /^flows\/daily\.md did not check out — .*ghost/);
-  assert.match(r.body.error ?? "", /save it anyway/);
+  assert.match(r.body.error ?? "", /Nothing was saved$/);
+  // Only some editors have that button: the words must not promise it.
+  assert.doesNotMatch(r.body.error ?? "", /anyway/);
   assert.ok(r.body.issues?.some((i) => i.level === "error" && i.where.startsWith("flows/daily.md")));
   assert.equal(file("flows/daily.md"), before, "nothing written");
 });

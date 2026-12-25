@@ -206,6 +206,17 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     current.current = workspace;
   }, [workspace]);
 
+  // With no project there is no AssistantPanel, whose own Escape closes it.
+  const bare = open && !(workspace && workspaces);
+  useEffect(() => {
+    if (!bare) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bare]);
+
   const router = useRouter();
   /** A workspace the panel just created: list it, work in it, go there. */
   const created = (ws: string) => {
@@ -800,7 +811,7 @@ function AssistantPanel({
                   onClick={() => void save(files)}
                   className={cn(buttonVariants({ variant: "primary", size: "xs" }), "ms-auto")}
                 >
-                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: String(files.length) })}
+                  {saving === "all" ? $t("components.assistant.saving") : $t("components.assistant.saveAll", { length: files.length })}
                 </button>
               )}
             </div>
@@ -952,7 +963,7 @@ function History({ headers, current, onOpen }: { headers: Record<string, string>
                     <span className="block truncate text-sm text-fg">{c.title}</span>
                     <span className="block text-[11px] text-fg-muted">
                       {$rich("components.assistant.message2", { workspace: c.workspace, span: (chunks) => <span className="font-mono">{chunks}</span>, messages: c.messages })}
-                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: String(c.unsaved), v1: c.unsaved }) : ""}
+                      {c.unsaved ? $t("components.assistant.unsavedFile", { unsaved: c.unsaved, v1: c.unsaved }) : ""}
                     </span>
                   </button>
                   <button

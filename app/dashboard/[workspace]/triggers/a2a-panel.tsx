@@ -130,7 +130,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
                   <span className="font-medium text-fg">{k.label || k.prefix}</span>
                   <span className="font-mono text-xs text-fg-muted">{k.prefix}…</span>
                   <span className="text-fg-secondary">{k.flows.join(", ")}</span>
-                  {k.maxTasks !== null && <span className="text-fg-muted">{$t("workspace.triggers-a2a-panel.atMostOpen", { maxTasks: String(k.maxTasks) })}</span>}
+                  {k.maxTasks !== null && <span className="text-fg-muted">{$t("workspace.triggers-a2a-panel.atMostOpen", { maxTasks: k.maxTasks })}</span>}
                   {k.expiresAt && (
                     <span className="text-fg-muted">
                       {$rich("workspace.triggers-a2a-panel.expires", { localTime: $el(<LocalTime iso={k.expiresAt} options={{ dateStyle: "medium" }} />) })}

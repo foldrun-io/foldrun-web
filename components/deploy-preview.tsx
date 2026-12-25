@@ -43,7 +43,7 @@ function Diff({ ops }: { ops: DiffOp[] }) {
       return;
     }
     if (folded) {
-      out.push(<div key={`f${i}`} className="text-fg-subtle">{$t("components.deploy-preview.unchanged", { folded: String(folded) })}</div>);
+      out.push(<div key={`f${i}`} className="text-fg-subtle">{$t("components.deploy-preview.unchanged", { folded: folded })}</div>);
       folded = 0;
     }
     out.push(
@@ -53,7 +53,7 @@ function Diff({ ops }: { ops: DiffOp[] }) {
       </div>,
     );
   });
-  if (folded) out.push(<div key="tail" className="text-fg-subtle">{$t("components.deploy-preview.unchanged", { folded: String(folded) })}</div>);
+  if (folded) out.push(<div key="tail" className="text-fg-subtle">{$t("components.deploy-preview.unchanged", { folded: folded })}</div>);
   return <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-line-faint p-2 font-mono text-[11px] leading-4">{out}</pre>;
 }
 
@@ -88,7 +88,7 @@ export function DeployPreview({ workspace, tenant, to }: { workspace: string; te
   return (
     <div className="space-y-2">
       <p className="text-xs text-fg-secondary">
-        {$t("components.deploy-preview.changedAddedRemovedStorageStateRuns", { length: String(plan.updated.length), length2: String(plan.added.length), length3: String(plan.removed.length) })}
+        {$t("components.deploy-preview.changedAddedRemovedStorageStateRuns", { length: plan.updated.length, length2: plan.added.length, length3: plan.removed.length })}
       </p>
       {plan.blockedBy.length > 0 && (
         <p className="text-xs text-warning">

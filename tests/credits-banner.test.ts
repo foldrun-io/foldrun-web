@@ -55,7 +55,7 @@ function funds(t: TestContext, usd: number | null, entitlement: object = { kind:
 test("credits and no plan: runs can start, so nothing is said", hosted, async (t) => {
   funds(t, 29.96);
   assert.equal(await accountModelSupplyNow("acme"), "foldrun");
-  assert.deepEqual((await onboardingFacts("acme")).model, { done: true });
+  assert.deepEqual((await onboardingFacts("acme")).model, { done: true, needsPlan: true });
 });
 
 test("no credits and no plan: said, on the page and in the first steps", hosted, async (t) => {

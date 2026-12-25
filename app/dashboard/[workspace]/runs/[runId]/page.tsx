@@ -9,7 +9,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // LiveRun from the stream, so the outcome and the actions change the moment
 // the run does; this page hands it what only the server knows.
 
-import { $el, $rich, $t } from "@/i18n";
+import { $el, $rich, $t, digits } from "@/i18n";
 import { runFor } from "@/server/run-links";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -154,7 +154,7 @@ export default async function RunPage({
   // FOL-163: the files the run was handed, each linked to the copy held for
   // it — what it read, whatever the storage file is now.
   const inputsPanel = run.inputs?.length ? (
-    <Panel title={$t("workspace.runs-runId-page.inputs", { length: String(run.inputs.length) })} flush>
+    <Panel title={$t("workspace.runs-runId-page.inputs", { length: run.inputs.length })} flush>
       <ul className="divide-y divide-line">
         {run.inputs.map((f) => (
           <li key={f.path} className="flex items-baseline gap-2 px-4 py-2 text-[13px]">
@@ -270,7 +270,7 @@ export default async function RunPage({
                 >
                   {/* Focusable: the messages are only in the tooltip, so a keyboard must reach it. */}
                   <span tabIndex={0} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-                    <Fact label={$t("workspace.runs-runId-page.sessionMessages")}>{run.sessionMessages.length}</Fact>
+                    <Fact label={$t("workspace.runs-runId-page.sessionMessages")}>{digits(run.sessionMessages.length)}</Fact>
                   </span>
                 </Tooltip>
               )}
@@ -313,7 +313,8 @@ export default async function RunPage({
             </span>
           ),
           facts: [
-            { label: $t("workspace.runs-runId-page.started"), value: <LocalTime iso={run.startedAt} options={{ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }} /> },
+            { label: $t("workspace.runs-runId-page.started"), // Never cut: the year only when it is not this one, and a narrow column wraps it.
+              value: <LocalTime iso={run.startedAt} className="whitespace-normal" options={{ day: "numeric", month: "short", ...(run.startedAt.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: "numeric" as const }), hour: "2-digit", minute: "2-digit" }} /> },
             {
               label: charged ? $t("workspace.runs-runId-page.charged") : $t("workspace.runs-runId-page.estCharge"),
               value: (
@@ -326,7 +327,7 @@ export default async function RunPage({
             },
             { label: $t("workspace.runs-runId-page.tokens"), value: <Tooltip label={fmtTokenDetail(tokens)}><span className="tabular-nums">{tokenLine ?? "—"}</span></Tooltip> },
             ...(history
-              ? [{ label: <>{$t("workspace.runs-runId-page.lastRuns", { length: String(same.length) })}{sameTally.completedPct === null ? "" : $t("workspace.runs-runId-page.completed", { completedPct: String(sameTally.completedPct) })}</>, value: history }]
+              ? [{ label: <>{$t("workspace.runs-runId-page.lastRuns", { length: same.length })}{sameTally.completedPct === null ? "" : $t("workspace.runs-runId-page.completed", { completedPct: sameTally.completedPct })}</>, value: history }]
               : []),
           ],
           failure: failure ? { agent: failure.agent, message: failure.message, fix: failure.fix ?? null, reason: failure.reason } : null,

@@ -1376,11 +1376,11 @@ function TestPane({ item, workspace, tenant, stale }: { item: AssetItem; workspa
   if (!h.on || !h.sample) return <Callout role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sayWhichEventItRunsOn")}</Callout>;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-fg-muted">
+      {h.testable !== false && <p className="text-sm text-fg-muted">
         {$rich("components.asset-drawer.handsTheHookASampleEvent", { on: h.on, span: (chunks) => <span className="font-mono">{chunks}</span> })}
         {stale && <span className="text-warning">{" "}{$t("components.asset-drawer.saveFirstTheTestRunsWhat")}</span>}
-      </p>
-      <HookTest workspace={workspace} tenant={tenant} hook={item.name} sample={h.sample} initiallyOpen />
+      </p>}
+      <HookTest workspace={workspace} tenant={tenant} hook={item.name} sample={h.sample} testable={h.testable !== false} initiallyOpen />
     </div>
   );
 }

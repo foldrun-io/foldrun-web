@@ -13,8 +13,9 @@ import { Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LogOut,
 import { Avatar } from "./avatar";
 import { useHosted } from "./edition";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
+import { Toast } from "@foldrun/ui/react/toast";
 import { Segmented } from "@foldrun/ui/react/segmented";
-import { THEMES, type Theme } from "./theme-model";
+import { THEMES, THEME_LABELS, type Theme } from "./theme-model";
 import { LanguageMenuItems } from "./language-switch";
 import { signOut } from "./open-organization";
 import { ROLE_LABEL } from "./value-labels";
@@ -36,6 +37,8 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
 
   const [who, setWho] = useState<{ email?: string; tenant?: string; avatar?: string | null }>({});
   const [theme, setThemeState] = useState<Theme>("system");
+  // Sign out was refused, or the server did not answer.
+  const [stillIn, setStillIn] = useState(false);
   // Invites to other accounts that wait on this person (FOL-464).
   const [invites] = useMyInvites();
 
@@ -83,6 +86,7 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
 
   return (
     <>
+    {stillIn && <Toast ms={6000} onDone={() => setStillIn(false)}>{$t("components.user-menu.notSignedOut")}</Toast>}
     <Menu onOpenChange={(o) => o && setThemeState(currentTheme())}>
       <MenuTrigger asChild>
         {wide ? (
@@ -168,14 +172,14 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
             onChange={(t) => void setTheme(t as Theme)}
             items={THEMES.map((t) => {
               const Icon = THEME_ICON[t];
-              return { key: t, icon: <Icon />, title: t[0].toUpperCase() + t.slice(1) };
+              return { key: t, icon: <Icon />, title: THEME_LABELS[t] };
             })}
           />
         </div>
         <LanguageMenuItems />
         <MenuSeparator />
         <MenuItem
-          onSelect={() => void signOut()}
+          onSelect={() => void signOut().then((out) => setStillIn(!out))}
         >
           <LogOut />
           {$t("components.user-menu.signOut")}

@@ -29,7 +29,7 @@ import { scopeAllows } from "@/platform/scope";
 import { freshenProject } from "@/server/fresh";
 import { viewerScope } from "@/server/users";
 import { parseCron, nextFire } from "@/platform/scheduler";
-import { computeHeld } from "@/platform/limits";
+import { accountCompute, computeHeld } from "@/platform/limits";
 import { flowHolds } from "@/server/flow-holds";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
@@ -198,6 +198,7 @@ export default async function FlowsPage({
     const socket = f.trigger === "websocket" ? ((await readSocketStates(tenant, workspace)).find((x) => x.flow === f.name) ?? null) : null;
     {
       const held = computeHeld(tenant, [workspace]);
+      const organizationPool = await accountCompute(tenant);
       const warnings = warningsFor(f);
       const errors = warnings.filter((w) => w.level === "error").length;
       const own = lite.filter((r) => r.what === f.name);
@@ -396,7 +397,7 @@ export default async function FlowsPage({
                           </div>
                           <span className="hidden w-16 shrink-0 text-end text-sm tabular-nums text-fg-muted sm:block">{ms != null ? fmtSpan(ms) : "—"}</span>
                           <span className="hidden w-20 shrink-0 text-end text-sm tabular-nums text-fg-muted md:block">{r.costUsd ? moneyShortAt(r.costUsd, creditsRate()) : "—"}</span>
-                          <LocalTime iso={r.startedAt} options={{ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }} className="w-28 shrink-0 text-end text-sm tabular-nums text-fg-muted" />
+                          <LocalTime iso={r.startedAt} options={{ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }} className="min-w-28 shrink-0 whitespace-nowrap text-end text-sm tabular-nums text-fg-muted" />
                         </li>
                       );
                     })}
@@ -411,7 +412,7 @@ export default async function FlowsPage({
               </div>
             ))}
           </PageSection>
-          <SourceLinks workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />
+          <div className="mb-10"><SourceLinks workspace={workspace} tenant={tenant} path={`flows/${f.file}`} /></div>
           <PageSection id="settings" title={$t("workspace.flows-page.settings")}>
             <div>
               <SettingsCard
@@ -429,6 +430,7 @@ export default async function FlowsPage({
                   level="flow"
                   initial={f.compute ? { vcpu: f.compute.vcpu ?? null, memGiB: f.compute.memGiB ?? null, diskGiB: f.compute.diskGiB ?? null } : null}
                   pool={{ vcpu: f.compute?.vcpu ?? null, memGiB: f.compute?.memGiB ?? null, diskGiB: f.compute?.diskGiB ?? null }}
+                  outer={organizationPool}
                   // The cap is each run's: shown against its busiest live run, never a sum of several.
                   inUse={held.runs.filter((r) => r.flow === f.name).map((r) => r.inUse).reduce((a, r) => (r.vcpu + r.memGiB + r.diskGiB > a.vcpu + a.memGiB + a.diskGiB ? r : a), { vcpu: 0, memGiB: 0, diskGiB: 0, steps: 0 })}
                 />

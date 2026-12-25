@@ -291,7 +291,7 @@ export function BrowserTheater({
         <div className="pointer-events-none absolute start-3 top-3 flex items-center gap-2">
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shadow ${live && rewind === null ? "bg-red-600 text-white" : "bg-black/70 text-gray-200"}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${live && rewind === null ? "animate-pulse bg-surface" : "bg-gray-400"}`} />
-            {rewind !== null ? $t("components.run-browser.sBehind", { behind: String(behind) }) : stale ? $t("components.run-browser.stale") : live ? $t("values.linkState.live") : $t("components.run-browser.lastSeen")}
+            {rewind !== null ? $t("components.run-browser.sBehind", { behind: behind }) : stale ? $t("components.run-browser.stale") : live ? $t("values.linkState.live") : $t("components.run-browser.lastSeen")}
           </span>
           <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] tabular-nums text-gray-200">{frameAge(frame.at, active ? now : Math.max(now, lastNow))}</span>
         </div>
@@ -368,7 +368,7 @@ export function BrowserTheater({
         </Tooltip>
         {videos.length > 0 && (
           <Tooltip label={$t("components.run-browser.recordingsOfThisStep")}>
-            <span className="rounded bg-neutral-700 px-1.5 py-0.5 text-[10px] font-medium text-gray-200">{$t("components.run-browser.rec", { length: String(videos.length) })}</span>
+            <span className="rounded bg-neutral-700 px-1.5 py-0.5 text-[10px] font-medium text-gray-200">{$t("components.run-browser.rec", { length: videos.length })}</span>
           </Tooltip>
         )}
         <Tooltip label={theater ? $t("components.run-browser.closeEsc") : $t("components.run-browser.watchFullScreen")}>
@@ -399,7 +399,7 @@ export function BrowserTheater({
             className="flex-1"
             aria-label={$t("components.run-browser.rewindTheLiveView")}
           />
-          <span className="w-24 shrink-0 text-end tabular-nums">{rewind === null ? $t("components.run-browser.frames", { count: frames.length }) : $t("components.run-browser.sBehind", { behind: String(behind) })}</span>
+          <span className="w-24 shrink-0 text-end tabular-nums">{rewind === null ? $t("components.run-browser.frames", { count: frames.length }) : $t("components.run-browser.sBehind", { behind: behind })}</span>
           {rewind !== null && (
             <button type="button" onClick={() => setRewind(null)} className="shrink-0 rounded bg-red-600 px-2 py-0.5 font-medium text-white hover:bg-red-500">
               {live ? $t("components.run-browser.backToLive") : $t("components.run-browser.latest")}

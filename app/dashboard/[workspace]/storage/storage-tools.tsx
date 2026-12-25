@@ -34,7 +34,7 @@ export function UploadZone({ workspace, tenant, maxMb }: { workspace: string; te
     setError(null);
     for (const file of Array.from(chosen)) {
       if (file.size > maxMb * 1024 * 1024) {
-        setError($t("workspace.storage-storage-tools.isTheLimitIsMb", { name: String(file.name), v1: String(humanSize(file.size)), maxMb: String(maxMb) }));
+        setError($t("workspace.storage-storage-tools.isTheLimitIsMb", { name: String(file.name), v1: String(humanSize(file.size)), maxMb: maxMb }));
         continue;
       }
       setBusy(file.name);
@@ -58,7 +58,7 @@ export function UploadZone({ workspace, tenant, maxMb }: { workspace: string; te
           </span>
         </Tooltip>
       )}
-      <Tooltip label={$t("workspace.storage-storage-tools.anyFileUpToMbEach", { maxMb: String(maxMb) })}>
+      <Tooltip label={$t("workspace.storage-storage-tools.anyFileUpToMbEach", { maxMb: maxMb })}>
         <Button variant="primary" size="md" onClick={picker.open} disabled={!!busy}>
           <Upload />{" "}{$t("workspace.storage-storage-tools.upload")}
         </Button>
@@ -73,9 +73,9 @@ export function StorageUsage({ used, quotaMb, count, driver }: { used: number; q
   const share = used / (quotaMb * 1024 * 1024);
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <RingProgress value={share} label={$t("workspace.storage-storage-tools.ofTheQuota", { v0: String(Math.round(share * 100)) })} />
+      <RingProgress value={share} label={$t("workspace.storage-storage-tools.ofTheQuota", { v0: Math.round(share * 100) })} />
       <span className="min-w-0 truncate tabular-nums">
-        {$t("workspace.storage-storage-tools.ofMbFile", { used: humanSize(used), quotaMb: String(quotaMb), count: count })}{" "}{driver === "s3" ? $t("workspace.storage-storage-tools.objectStorage") : $t("workspace.storage-storage-tools.thisServer")}
+        {$t("workspace.storage-storage-tools.ofMbFile", { used: humanSize(used), quotaMb: quotaMb, count: count })}{" "}{driver === "s3" ? $t("workspace.storage-storage-tools.objectStorage") : $t("workspace.storage-storage-tools.thisServer")}
       </span>
     </span>
   );

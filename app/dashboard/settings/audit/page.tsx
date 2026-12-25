@@ -244,7 +244,7 @@ export default async function AuditLogPage({
 
         <div className="flex items-center justify-between px-1 text-sm text-fg-muted">
           <span>
-            {$t("settings.audit-page.shown", { length: String(page.entries.length) })}{sp.cursor ? $t("settings.audit-page.olderEntries") : ""}
+            {$t("settings.audit-page.shown", { length: page.entries.length })}{sp.cursor ? $t("settings.audit-page.olderEntries") : ""}
           </span>
           <div className="flex gap-2">
             {sp.cursor && (

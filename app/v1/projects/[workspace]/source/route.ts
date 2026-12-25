@@ -83,7 +83,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
       const issues = saveCheck(tenant, workspace, path, submitted);
       const errors = issues.filter((i) => i.level === "error");
       if (errors.length && body.check === true) {
-        return refuseWith(`${path} did not check out — ${errors[0].message}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ""}. Nothing was saved; fix it, or save it anyway`, 422, { issues });
+        return refuseWith(`${path} did not check out — ${errors[0].message}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ""}. Nothing was saved`, 422, { issues });
       }
       // `message` rides the revision — what the CLI's --message and a
       // commit message are for: the why, beside the who.

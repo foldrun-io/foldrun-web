@@ -112,10 +112,10 @@ export function attachStats(nodes: GNode[], stats: Record<string, NodeStats>): v
 export function fmtAgo(ms: number): string {
   if (ms < 60_000) return $t("components.graph-stats-model.justNow");
   const m = Math.floor(ms / 60_000);
-  if (m < 60) return $t("components.graph-stats-model.mAgo", { m: String(m) });
+  if (m < 60) return $t("components.graph-stats-model.mAgo", { m: m });
   const h = Math.floor(m / 60);
-  if (h < 48) return $t("components.graph-stats-model.hAgo", { h: String(h) });
-  return $t("components.graph-stats-model.dAgo", { v0: String(Math.floor(h / 24)) });
+  if (h < 48) return $t("components.graph-stats-model.hAgo", { h: h });
+  return $t("components.graph-stats-model.dAgo", { v0: Math.floor(h / 24) });
 }
 
 export function fmtCost(usd: number, rate: number | null = null): string {
@@ -127,5 +127,5 @@ export function fmtCost(usd: number, rate: number | null = null): string {
 
 /** The counter line under a dot: "12 runs · $3.21". */
 export function statsLine(s: NodeStats, rate: number | null = null): string {
-  return $t("components.graph-stats-model.run", { runs: String(s.runs), v1: s.runs, v2: String(fmtCost(s.cost, rate)) });
+  return $t("components.graph-stats-model.run", { runs: s.runs, v1: s.runs, v2: String(fmtCost(s.cost, rate)) });
 }

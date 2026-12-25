@@ -20,7 +20,7 @@ export const WORKSPACE_PATCHABLE = ["model", "effort", "timezone", "budget", "co
 /** A GiB figure as the file reads it: 8 → 8Gi, 1.5 → 1536Mi. */
 const gib = (v: unknown) => {
   const g = Number(v);
-  return Number.isFinite(g) && g > 0 ? (Number.isInteger(g) ? $t("components.defaults-model.gi", { g: String(g) }) : $t("components.defaults-model.mi", { v0: String(Math.round(g * 1024)) })) : String(v);
+  return Number.isFinite(g) && g > 0 ? (Number.isInteger(g) ? $t("components.defaults-model.gi", { g: g }) : $t("components.defaults-model.mi", { v0: Math.round(g * 1024) })) : String(v);
 };
 
 /**

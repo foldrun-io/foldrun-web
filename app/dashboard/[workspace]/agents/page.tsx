@@ -92,7 +92,7 @@ export default async function AgentsPage({
             <span key="d" className="truncate">{a.description || $t("workspace.agents-page.noDescription")}</span>,
             <><Wrench /><span className="truncate">{tools}</span></>,
             <><Workflow /><span className="truncate">{callers.length ? `in ${callers.join(", ")}` : $t("workspace.agents-page.inNoFlow")}</span></>,
-            ...(assets.skills.length || assets.memory.length ? [<><BookOpen /><span className="truncate">{$t("workspace.agents-page.ownSkillsMemory", { length: String(assets.skills.length), length2: String(assets.memory.length) })}</span></>] : []),
+            ...(assets.skills.length || assets.memory.length ? [<><BookOpen /><span className="truncate">{$t("workspace.agents-page.ownSkillsMemory", { length: assets.skills.length, length2: assets.memory.length })}</span></>] : []),
             ...(a.owner ? [<><User /><span className="truncate"><Email value={a.owner} /></span></>] : []),
           ]}
         />

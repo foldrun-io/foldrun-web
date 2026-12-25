@@ -105,7 +105,7 @@ export function stepChips(s: FlowStep): Chip[] {
   }
   if (s.retry && !s.subflow) {
     const settings = s.run ? "" : [s.retryModels?.map(shortModel).join(" → "), s.retryEffort].filter(Boolean).join(" · ");
-    const count = $t("components.flow-canvas-model.retry", { retry: String(s.retry) });
+    const count = $t("components.flow-canvas-model.retry", { retry: s.retry });
     out.push({ label: settings ? `${count} · ${clip(settings, 30)}` : count, tone: "default", title: settings ? [s.retryModels?.join(" → "), s.retryEffort].filter(Boolean).join(" · ") : undefined });
   }
   if (s.delegate?.length) out.push({ label: `delegate → ${clip(s.delegate.join(", "), 18)}`, tone: "info", title: s.delegate.join(", ") });

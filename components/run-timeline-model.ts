@@ -1,3 +1,4 @@
+import { figure } from "@/i18n";
 // The timeline's reading of a run record — pure functions, no React, so the
 // test suite can pin them and the component stays about drawing.
 
@@ -85,7 +86,17 @@ export function stepSpan(step: StepRecord, now: number): { start: number; end: n
   return { start, end: Math.max(end, start), live: !settled };
 }
 
-export function fmtDur(msTotal: number): string {
+/** Until when a step's bar is a wait and not the agent: its sandbox finding a
+ *  machine and being made ready, which ends when the step is released
+ *  (core startup.ts `go`, in seconds from the step's start). Null: none known. */
+export function stepWait(step: Pick<StepRecord, "startup" | "placementWait">, span: { start: number; end: number; live: boolean }): number | null {
+  const go = step.startup?.go;
+  if (typeof go === "number" && Number.isFinite(go) && go > 0) return Math.min(span.end, span.start + go * 1000);
+  return span.live && step.placementWait ? span.end : null;
+}
+
+export const fmtDur = (msTotal: number): string => figure(fmtDurPlain(msTotal));
+function fmtDurPlain(msTotal: number): string {
   const s = msTotal / 1000;
   if (s < 1) return `${s.toFixed(1)}s`;
   if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)}s`;
@@ -98,7 +109,8 @@ export function fmtDur(msTotal: number): string {
 }
 
 /** Axis labels: a round tick reads "2m", not "2m 00s". */
-export function fmtTick(msTotal: number): string {
+export const fmtTick = (msTotal: number): string => figure(fmtTickPlain(msTotal));
+function fmtTickPlain(msTotal: number): string {
   const s = Math.round(msTotal / 1000);
   if (s < 60) return `${s}s`;
   if (s % 3600 === 0) return `${s / 3600}h`;

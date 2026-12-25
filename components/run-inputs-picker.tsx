@@ -37,7 +37,7 @@ export function RunInputsPicker({ workspace, tenant, picked, onChange, active }:
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-medium text-fg-muted">{$t("components.run-inputs-picker.files")}</span>
         <span className="text-[11px] text-fg-subtle">
-          {picked.length ? $t("components.run-inputs-picker.ofPicked", { length: String(picked.length), files: String(PICK_LIMITS.files) }) : $t("components.run-inputs-picker.optionalHandedToTheFirstStep")}
+          {picked.length ? $t("components.run-inputs-picker.ofPicked", { length: picked.length, files: PICK_LIMITS.files }) : $t("components.run-inputs-picker.optionalHandedToTheFirstStep")}
         </span>
       </div>
       {files === null && !error && <p className="mt-1 text-[11px] text-fg-subtle">{$t("components.run-inputs-picker.loadingStorage")}</p>}

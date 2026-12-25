@@ -72,6 +72,7 @@
     "sameAsTheWindowBefore": "مثل بازه قبلی",
     "slowestP95": "کندترین p95",
     "spendPerDay": "هزینه در روز",
+    "startToFinish": "از شروع تا پایان",
     "steady": "ثابت",
     "step": "{steps} {steps, plural, one {ایجنت} other {ایجنت}}",
     "step2": "{runId} · ایجنت {step}",

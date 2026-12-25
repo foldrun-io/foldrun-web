@@ -96,7 +96,7 @@ export function AgentNetwork(p: AgentNetworkProps) {
       </div>
       {r.level !== "open" && (
         <ul className="mt-2 space-y-1 text-xs text-fg-muted">
-          {r.defaults && <li>{$t("workspace.agents-agent-agent-network.theTrustedListSitesNpmPypi", { trustedCount: String(p.trustedCount) })}</li>}
+          {r.defaults && <li>{$t("workspace.agents-agent-agent-network.theTrustedListSitesNpmPypi", { trustedCount: p.trustedCount })}</li>}
           {r.added.length > 0 && (
             <li className="flex flex-wrap gap-1">{$t("workspace.agents-agent-agent-network.added")}{" "}{r.added.map((s) => <code key={s} className="font-mono text-fg">{s}</code>)}</li>
           )}

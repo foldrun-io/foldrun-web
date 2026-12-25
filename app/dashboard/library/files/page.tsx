@@ -157,7 +157,7 @@ export default async function AccountFilesPage({
             title={$t("components.nav-model.files")}
             description={
               <>
-                {$rich("library.files-page.theWholeAccountAsOneTree", { length: String(files.length), link: (chunks) => <Link href={`/dashboard/library${qs}`} className="text-link underline underline-offset-2">{chunks}</Link> })}
+                {$rich("library.files-page.theWholeAccountAsOneTree", { length: files.length, link: (chunks) => <Link href={`/dashboard/library${qs}`} className="text-link underline underline-offset-2">{chunks}</Link> })}
               </>
             }
             className="mb-6"

@@ -61,7 +61,7 @@ export async function onboardingFacts(tenant: string, scope: string[] | null = n
   return {
     // An account that has never had to bring a key (the operator's, on the
     // platform's credential) is not asked for one.
-    model: supply === "platform" ? null : { done: supply !== "none", ...(supply === "none" && !ownModelKeysOn() ? { needsPlan: true } : {}) },
+    model: supply === "platform" ? null : { done: supply !== "none", ...(!ownModelKeysOn() ? { needsPlan: true } : {}) },
     workspaces,
     agentAuthored: authored,
     runs,

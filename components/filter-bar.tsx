@@ -64,7 +64,6 @@ export function FilterBar({
   dimensions,
   tenantParam = "",
   total,
-  noun = "results",
 }: {
   /** The page's path, no query. */
   base: string;
@@ -73,9 +72,8 @@ export function FilterBar({
   dimensions: FilterDimension[];
   /** `&tenant=x` or empty. */
   tenantParam?: string;
-  /** How many rows the current filters leave, when the page knows. */
-  total?: number;
-  noun?: string;
+  /** How many rows the current filters leave, in words, when the page knows. */
+  total?: string;
 }) {
   const router = useRouter();
   const tenant = tenantParam.replace(/^&/, "");
@@ -161,7 +159,7 @@ export function FilterBar({
         <div className="ms-auto flex items-center gap-3 text-[13px] text-fg-muted">
           {total !== undefined && (
             <span className="tabular-nums">
-              {total} {noun}
+              {total}
             </span>
           )}
           {active.length > 0 && (

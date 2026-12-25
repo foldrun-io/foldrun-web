@@ -5,7 +5,7 @@
 // drift from the facts.
 
 import { withLearnMore } from "@/components/learn-more";
-import { $el, $rich, $t, localizedList } from "@/i18n";
+import { $el, $rich, $t, localizedList, digits, figure } from "@/i18n";
 import { Page, PageHeader, SectionTitle, StatGrid, Stat, Callout } from "@foldrun/ui/react/page";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { Segmented } from "@foldrun/ui/react/segmented";
@@ -38,10 +38,10 @@ export async function generateMetadata() {
 
 const GB = 1024 * 1024 * 1024;
 const fmtBytes = (b: number) =>
-  b >= GB ? `${(b / GB).toFixed(2)} GB` : b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${(b / 1024).toFixed(0)} KB`;
+  figure(b >= GB ? `${(b / GB).toFixed(2)} GB` : b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${(b / 1024).toFixed(0)} KB`);
 // The share the cache served, over steps that report it (18 Oct 2026 on).
-const fmtHit = (b: UsageBucket) => (b.cacheHitRate == null ? null : `${Math.round(b.cacheHitRate * 100)}%`);
-const fmtMins = (secs: number) => (secs >= 3600 ? `${(secs / 3600).toFixed(1)} h` : `${(secs / 60).toFixed(1)} min`);
+const fmtHit = (b: UsageBucket) => (b.cacheHitRate == null ? null : figure(`${Math.round(b.cacheHitRate * 100)}%`));
+const fmtMins = (secs: number) => figure(secs >= 3600 ? `${(secs / 3600).toFixed(1)} h` : `${(secs / 60).toFixed(1)} min`);
 
 const dim = <span className="text-fg-subtle">—</span>;
 
@@ -105,14 +105,14 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
             height={24}
             max={max}
             className="w-28"
-            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${moneyAt(p.usd, creditsRate())}${p.runs ? $t("usage.page.overRuns", { runs: String(p.runs) }) : ""}` }))}
+            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${moneyAt(p.usd, creditsRate())}${p.runs ? $t("usage.page.overRuns", { runs: p.runs }) : ""}` }))}
           />,
           s.change === null ? (
             <span key="c" className="text-fg-subtle">—</span>
           ) : (
             <span key="c" className={s.change > 0.15 ? "text-danger" : s.change < -0.15 ? "text-success" : "text-fg-muted"}>
               {s.change > 0 ? "+" : ""}
-              {Math.round(s.change * 100)}%
+              {digits(Math.round(s.change * 100))}%
             </span>
           ),
           <span key="u" className="font-medium">{moneyAt(s.totalUsd, creditsRate())}</span>,

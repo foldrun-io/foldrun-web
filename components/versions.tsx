@@ -200,7 +200,7 @@ export function VersionsSheet({ tenant, source, path, onClose }: VersionsTarget 
       const broken = (body.issues ?? []).filter((i) => i.level === "error");
       setNotice(
         $t("components.versions.restoredNowReadsAs", { label: String(label) }) +
-          (broken.length ? $t("components.versions.itDoesNotPassTodayS", { message: String(broken[0].message), v1: broken.length > 1 ? $t("components.versions.andMore", { v0: String(broken.length - 1) }) : "" }) : ""),
+          (broken.length ? $t("components.versions.itDoesNotPassTodayS", { message: String(broken[0].message), v1: broken.length > 1 ? $t("components.versions.andMore", { v0: broken.length - 1 }) : "" }) : ""),
       );
       setSelected(null);
       setMissing(false);

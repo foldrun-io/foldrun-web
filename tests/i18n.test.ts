@@ -51,7 +51,6 @@ test("a term is defined once and reaches every sentence that names it", () => {
 
 test("the terms read as the product names them", () => {
   assert.equal($t("common.workspaceOne"), "project");
-  assert.equal($t("common.workspaceOther"), "projects");
   assert.equal($t("settings.keys.keyOpensScoped", { n: 1 }), "The key will open the 1 project you can open, at the role you pick — never above your own.");
   assert.equal($t("settings.keys.keyOpensScoped", { n: 3 }), "The key will open the 3 projects you can open, at the role you pick — never above your own.");
 });

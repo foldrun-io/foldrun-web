@@ -65,7 +65,7 @@ export function InboxList({ items, tenant, dismissedView }: { items: InboxItem[]
     <div className="min-w-0 space-y-3">
       {!dismissedView && unread.length > 0 && (
         <div className="flex items-center justify-between gap-2 px-1">
-          <span className="text-[13px] tabular-nums text-fg-muted">{$t("components.inbox-list.unread", { length: String(unread.length) })}</span>
+          <span className="text-[13px] tabular-nums text-fg-muted">{$t("components.inbox-list.unread", { length: unread.length })}</span>
           {unread.length > 1 && (
             <Button size="sm" variant="ghost" onClick={() => mark(unread, "read", "all")} disabled={busy === "all"}>
               <CheckCheck aria-hidden />

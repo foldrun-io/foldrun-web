@@ -1,9 +1,9 @@
-import { $t, currentLocale, localized } from "@/i18n";
+import { $t, currentLocale, localized, figure } from "@/i18n";
 import { usdDp } from "./money";
 import type { CustomerModelPrice } from "@/platform/billing";
 // How the Usage page writes its figures, so the tabs agree (FOL-125).
 
-export const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+export const fmtTokens = (n: number) => figure(n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 export function longPromptPrice(over: NonNullable<CustomerModelPrice["over"]>, usd: (n: number) => string) {
   const values = { tokens: fmtTokens(over.overPromptTokens), input: usd(over.inputPerMTok), output: usd(over.outputPerMTok) };
@@ -16,7 +16,7 @@ export function fmtCredits(n: number): string {
   const v = Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100;
   if (currentLocale() === "fa") return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(v);
   const [whole, frac] = String(v).split(".");
-  return `${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac ? `.${frac}` : ""}`;
+  return figure(`${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac ? `.${frac}` : ""}`);
 }
 
 /** A price on screen: three significant digits, two decimals at least
@@ -34,7 +34,7 @@ export const creditsShown = (n: number): string =>
 export function fmtQuantity(n: number | null): string {
   if (n === null) return "—";
   const [whole, frac] = String(Math.round(n * 1000) / 1000).split(".");
-  return `${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac ? `.${frac}` : ""}`;
+  return figure(`${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac ? `.${frac}` : ""}`);
 }
 
 /** What a meter's rate is per: stored files are priced over a month. */

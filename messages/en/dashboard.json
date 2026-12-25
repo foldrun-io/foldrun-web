@@ -23,7 +23,11 @@
     "networkNoticeRestart": "Restart Claude Code to pick up the new address."
   },
   "manage": {
-    "delete": "Delete"
+    "cancel": "Cancel",
+    "couldNotDelete": "Not deleted: {reason}",
+    "delete": "Delete",
+    "deleting": "Deleting…",
+    "tryAgain": "Try again"
   },
   "page": {
     "7Days": "Runs, 7 days",

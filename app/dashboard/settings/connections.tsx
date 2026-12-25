@@ -6,7 +6,7 @@
 // how the value is used at run time.
 
 import { apiIsOnlyALink, connectionSubmitBlocked, finishOAuthAppRegistration, newConnectionProjectChoices } from "./connection-submit";
-import { $el, $rich, $t, localized } from "@/i18n";
+import { $el, $rich, $t, localized, digits } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -111,7 +111,7 @@ function SecretHealth({ health }: { health: ConnectionRow["health"] }) {
       <p className="mt-0.5 text-xs text-danger">
         {$t("settings.connections.refusedByOn", { host: last.host, when: when })}
         {last.status ? ` (${last.status})` : ""}
-        {refusals > 1 ? $t("settings.connections.timesRunning", { refusals: String(refusals) }) : ""}
+        {refusals > 1 ? $t("settings.connections.timesRunning", { refusals: refusals }) : ""}
         {lastAccepted ? $t("settings.connections.lastWorked", { v0: String(lastAccepted.slice(0, 10)) }) : $t("settings.connections.neverSeenWorking")}
       </p>
     );
@@ -1191,7 +1191,7 @@ export function Connections({
 
       <div className="mb-3 flex items-end justify-between gap-2 px-1">
         <h2 className="text-base font-medium text-fg">{workspace ? $t("settings.connections.connectionsHere") : $t("settings.connections.connections")}</h2>
-        <span className="text-sm tabular-nums text-fg-muted">{secrets.length}</span>
+        <span className="text-sm tabular-nums text-fg-muted">{digits(secrets.length)}</span>
       </div>
       <div className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface">
         {secrets.length === 0 ? (

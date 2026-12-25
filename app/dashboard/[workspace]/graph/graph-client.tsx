@@ -12,7 +12,7 @@
 
 import { useCreditsRate } from "@/components/credits-rate";
 import { graphAriaLabels } from "@/components/graph-aria";
-import { $t, localized, localizedList } from "@/i18n";
+import { $t, localized, localizedList, digits } from "@/i18n";
 import "@xyflow/react/dist/style.css";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -169,6 +169,9 @@ type WireEdge = Edge<WireData, "wire">;
 
 // Room for the column headings above and the zoom bar below.
 const FIT = { padding: { top: "48px", bottom: "64px", left: "24px", right: "24px" }, maxZoom: 1 } as const;
+
+/** The smallest zoom a phone opens the map at. */
+const PHONE_ZOOM = 0.8;
 
 const HIDDEN_HANDLE = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: "none" as const };
 
@@ -333,29 +336,31 @@ function GraphView({
   const metaOf = useCallback(
     (n: GNode): { meta: string; title?: string } => {
       const r = relations.get(n.id) ?? new Map<string, string[]>();
+      const CONTAINS = $t("workspace.graph-graph-client.contains");
       const count = (word: string, kind?: Kind) => (r.get(word) ?? []).filter((id) => !kind || byId.get(id)?.kind === kind).length;
-      const plural = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+      // The relation's word as relationWord writes it, in the page's language.
+      // (Read as the English "Contains", every card on a Persian page said 0.)
       const owner = () => {
-        if (n.scope === "account") return "library";
+        if (n.scope === "account") return $t("workspace.graph-graph-client.library");
         if (n.scope === "workspace") return workspace ? $t("common.workspaceOne") : (workspaceOf(n) ?? $t("common.workspaceOne"));
-        return n.id.split(":")[2] ?? "agent";
+        return n.id.split(":")[2] ?? $t("workspace.graph-graph-client.agent");
       };
       const stats = n.stats;
       const ran = stats ? fmtAgo(openedAt - Date.parse(stats.lastAt)) : null;
       const title = stats ? $t("workspace.graph-graph-client.lastRunIn7Days", { label: String(n.label), last: String(stats.last), ran: String(ran), v3: String(statsLine(stats, rate)) }) : undefined;
-      const runLine = stats ? (stats.runs > 0 ? `${ran} · ${statsLine(stats, rate)}` : `ran ${ran}`) : null;
+      const runLine = stats ? (stats.runs > 0 ? `${ran} · ${statsLine(stats, rate)}` : $t("workspace.graph-graph-client.ranAgo", { ago: ran ?? "" })) : null;
       switch (n.kind) {
         case "scope":
           return n.scope === "account"
-            ? { meta: $t("workspace.graph-graph-client.shared", { v0: String(plural(count("Contains", "scope"), $t("common.workspaceOne"), $t("common.workspaceOther"))), v1: String(count("Contains") - count("Contains", "scope")) }) }
-            : { meta: `${plural(count("Contains", "agent"), "agent")} · ${plural(count("Contains", "flow"), "flow")}` };
+            ? { meta: $t("workspace.graph-graph-client.shared", { projects: count(CONTAINS, "scope"), shared: count(CONTAINS) - count(CONTAINS, "scope") }) }
+            : { meta: $t("workspace.graph-graph-client.agentsFlows", { agents: count(CONTAINS, "agent"), flows: count(CONTAINS, "flow") }) };
         case "flow":
           return { meta: runLine ?? $t("workspace.graph-graph-client.neverRanAgents", { n: count($t("workspace.graph-graph-client.steps")) }), title };
         case "agent":
           return { meta: runLine ?? $t("workspace.graph-graph-client.neverRanFlows", { n: count($t("workspace.graph-graph-client.stepIn")) }), title };
         case "tool": {
           const users = count($t("workspace.graph-graph-client.usedBy"));
-          return { meta: $t("workspace.graph-graph-client.tool2", { v0: String(owner()), v1: String(users > 1 ? $t("workspace.graph-graph-client.agents2", { users: String(users) }) : "") }) };
+          return { meta: $t("workspace.graph-graph-client.tool2", { v0: String(owner()), v1: String(users > 1 ? $t("workspace.graph-graph-client.agents2", { users: users }) : "") }) };
         }
         default:
           return { meta: `${KIND_WORD[n.kind]} · ${owner()}` };
@@ -467,6 +472,17 @@ function GraphView({
     },
     [centreOn],
   );
+
+  // The whole map on a phone is 30% and cut off, no card readable (25 Dec
+  // 2026): there it opens on the first card, at a size to read; the fit
+  // button still shows all of it.
+  const opened = useCallback(() => {
+    if (!window.matchMedia($t("workspace.graph-graph-client.maxWidth767px")).matches || rf.getZoom() >= PHONE_ZOOM) return;
+    const all = rf.getNodes();
+    if (!all.length) return;
+    const box = rf.getNodesBounds(all);
+    void rf.setViewport({ x: 24 - box.x * PHONE_ZOOM, y: 48 - box.y * PHONE_ZOOM, zoom: PHONE_ZOOM });
+  }, [rf]);
 
   // A new layout or filter: show the whole of it.
   const fitted = useRef(laidOut);
@@ -584,7 +600,7 @@ function GraphView({
               <MenuTrigger asChild>
                 <Button size="md" aria-label={$t("workspace.graph-graph-client.showOnTheGraph")}>
                   <ListFilter aria-hidden />
-                  <span className="max-sm:sr-only">{hiddenCount ? $t("workspace.graph-graph-client.showOf", { v0: String(FILTERS.length - hiddenCount), length: String(FILTERS.length) }) : $t("workspace.graph-graph-client.show")}</span>
+                  <span className="max-sm:sr-only">{hiddenCount ? $t("workspace.graph-graph-client.showOf", { v0: FILTERS.length - hiddenCount, length: FILTERS.length }) : $t("workspace.graph-graph-client.show")}</span>
                 </Button>
               </MenuTrigger>
               <MenuContent className="w-56">
@@ -606,7 +622,7 @@ function GraphView({
                   >
                     <f.icon aria-hidden />
                     {f.label}
-                    <span className="ms-auto ps-3 text-xs tabular-nums text-fg-subtle">{counts.get(f.key) ?? 0}</span>
+                    <span className="ms-auto ps-3 text-xs tabular-nums text-fg-subtle">{digits(counts.get(f.key) ?? 0)}</span>
                     <M.ItemIndicator className="absolute end-2 inline-flex">
                       <Check />
                     </M.ItemIndicator>
@@ -677,6 +693,7 @@ function GraphView({
               onlyRenderVisibleElements={view.nodes.length > 400}
               fitView
               fitViewOptions={{ ...FIT, minZoom: 0.3 }}
+              onInit={() => requestAnimationFrame(opened)}
               minZoom={0.1}
               maxZoom={2}
               proOptions={{ hideAttribution: true }}
@@ -688,7 +705,7 @@ function GraphView({
                   {layout.groups.map((g) => (
                     <div
                       key={g.key}
-                      style={{ position: "absolute", transform: $t("workspace.graph-graph-client.translatePxPx", { x: String(g.x), y: String(g.y) }), width: g.w, height: g.h }}
+                      style={{ position: "absolute", transform: $t("workspace.graph-graph-client.translatePxPx", { x: g.x, y: g.y }), width: g.w, height: g.h }}
                       className="pointer-events-none rounded-xl border border-line"
                     >
                       <div className="flex h-9 items-center gap-2 border-b border-line-faint px-4 text-[13px] font-medium text-fg-secondary">
@@ -704,11 +721,11 @@ function GraphView({
                   {layout.columns.map((c) => (
                     <div
                       key={c.key}
-                      style={{ position: "absolute", transform: $t("workspace.graph-graph-client.translatePxPx2", { x: String(c.x), v1: String(layout.top - 36) }), width: c.w }}
+                      style={{ position: "absolute", transform: $t("workspace.graph-graph-client.translatePxPx2", { x: c.x, v1: layout.top - 36 }), width: c.w }}
                       className="pointer-events-none flex items-center gap-1.5 px-1 text-[13px] font-medium text-fg-secondary"
                     >
                       {c.label}
-                      <span className="tabular-nums font-normal text-fg-subtle">{c.count}</span>
+                      <span className="tabular-nums font-normal text-fg-subtle">{digits(c.count)}</span>
                     </div>
                   ))}
                 </ViewportPortal>
@@ -824,7 +841,7 @@ function ZoomBar({ onFit, onReset, minimap, onMinimap }: { onFit: () => void; on
       </Tooltip>
       <Tooltip label={$t("workspace.graph-graph-client.fitEverythingInView0")}>
         <button type="button" onClick={onFit} className="h-8 min-w-[3.25rem] rounded-sm px-1 text-[13px] tabular-nums hover:bg-muted">
-          {Math.round(zoom * 100)}%
+          {digits(Math.round(zoom * 100))}%
         </button>
       </Tooltip>
       <Tooltip label={$t("workspace.graph-graph-client.zoomIn")}>
@@ -943,7 +960,7 @@ function Details({
             </div>
             <div>
               <dt className="text-fg-muted">{$t("workspace.graph-graph-client.runs7Days")}</dt>
-              <dd className="mt-0.5 tabular-nums text-fg">{stats.runs}</dd>
+              <dd className="mt-0.5 tabular-nums text-fg">{digits(stats.runs)}</dd>
             </div>
             <div>
               <dt className="text-fg-muted">{$t("workspace.graph-graph-client.spend7Days")}</dt>
@@ -974,7 +991,7 @@ function Details({
             <section key={word}>
               <h3 className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-fg-secondary">
                 {word}
-                <span className="font-normal tabular-nums text-fg-subtle">{ids.length}</span>
+                <span className="font-normal tabular-nums text-fg-subtle">{digits(ids.length)}</span>
               </h3>
               <ul className="overflow-hidden rounded-md border border-line">
                 {ids.map((id) => {

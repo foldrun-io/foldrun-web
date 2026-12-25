@@ -29,7 +29,7 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
   if (backup) {
     return (
       <div className="space-y-3 text-sm">
-        <p className="font-medium text-fg">{$t("profile.mfa.twoFactorAuthenticationIsOn2", { part: ended > 0 ? $t("profile.mfa.signedOut", { v0: String(ended === 1 ? $t("profile.mfa.oneOtherBrowserWas") : $t("profile.mfa.otherBrowsersWere", { ended: String(ended) })) }) : "" })}</p>
+        <p className="font-medium text-fg">{$t("profile.mfa.twoFactorAuthenticationIsOn2", { part: ended > 0 ? $t("profile.mfa.signedOut", { v0: String(ended === 1 ? $t("profile.mfa.oneOtherBrowserWas") : $t("profile.mfa.otherBrowsersWere", { ended: ended })) }) : "" })}</p>
         <p className="text-fg-tertiary">{$t("profile.mfa.theseBackupCodesEachWorkOnce")}</p>
         <pre className="rounded-lg bg-sunken p-3 font-mono text-sm leading-6 text-fg">{backup.join("\n")}</pre>
         <button className={buttonVariants({ variant: "primary", size: "md" })} onClick={() => { setBackup(null); router.refresh(); }}>{$t("profile.mfa.iHaveSavedThem")}</button>

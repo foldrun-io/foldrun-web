@@ -4,7 +4,7 @@
 // the editor. "Security only" is the CLI's --security; the command line
 // under the list is how to get the same answer in a terminal or CI.
 
-import { $rich, $t, $el, brandWords } from "@/i18n";
+import { $rich, $t, $el, brandWords, digits } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useCallback, useEffect, useState } from "react";
 import { fromPlatformEnglish } from "@/components/value-labels";
@@ -220,7 +220,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
       ) : (
         <section className="min-w-0 space-y-3">
           <h2 className="px-1 text-base font-medium text-fg">
-            {$t("workspace.checks-checks-panel.findings")}{" "}<Count className="ms-1">{data.findings.length}</Count>
+            {$t("workspace.checks-checks-panel.findings")}{" "}<Count className="ms-1">{digits(data.findings.length)}</Count>
           </h2>
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
             <table className="w-full text-sm">
@@ -246,7 +246,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
                               </span>
                             </Tooltip>
                           ))}
-                          <span className="ms-auto text-[13px] tabular-nums text-fg-muted">{list.length}</span>
+                          <span className="ms-auto text-[13px] tabular-nums text-fg-muted">{digits(list.length)}</span>
                         </div>
                         {rule?.help && (
                           <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-fg-muted">

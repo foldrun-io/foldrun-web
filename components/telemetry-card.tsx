@@ -66,7 +66,7 @@ export function TelemetryCard({ tenant, initial, mayEdit, secretNames }: { tenan
       const res = await fetch("/v1/organization/telemetry/test", { method: "POST", headers, body: "{}" });
       const answer = (await res.json().catch(() => ({}))) as { ok?: boolean; status?: number; error?: string; spans?: number };
       if (!res.ok) setError(answer.error ?? `HTTP ${res.status}`);
-      else if (answer.ok) setNote($t("components.telemetry-card.theCollectorTookItSpansHttp", { v0: String(answer.spans ?? 0), status: String(answer.status) }));
+      else if (answer.ok) setNote($t("components.telemetry-card.theCollectorTookItSpansHttp", { v0: answer.spans ?? 0, status: String(answer.status) }));
       else setError($t("components.telemetry-card.notDelivered", { v0: String(answer.error ?? $t("components.telemetry-card.noAnswer")) }));
     } catch (err) {
       setError($t("components.telemetry-card.couldNotReachThePlatform", { v0: String(err instanceof Error ? err.message : String(err)) }));

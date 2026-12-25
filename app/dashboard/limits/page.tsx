@@ -44,7 +44,7 @@ function CapRow({ title, note, standing, endpoint, tenant }: { title: string; no
           <div className="mt-2 max-w-md">
             <Meter fraction={spent / cap.usd} marks={[80, 95]} tone={pct >= 95 ? "error" : pct >= 80 ? "warn" : undefined} />
             <p className="mt-1.5 text-xs text-fg-muted">
-              {$t("limits.page.of", { spent: moneyAt(spent, creditsRate(), { tenths: true }), label: label ?? "", window: window, pct: String(Math.round(pct)) })}
+              {$t("limits.page.of", { spent: moneyAt(spent, creditsRate(), { tenths: true }), label: label ?? "", window: window, pct: Math.round(pct) })}
               {pct >= 100 ? $t("limits.page.atTheCapNewRunsAre", { turns: String(turns) }) : pct >= 80 ? $t("limits.page.aWarningHasBeenSent") : $t("limits.page.warningsAt80And95")}
             </p>
           </div>

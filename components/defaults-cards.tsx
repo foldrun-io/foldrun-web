@@ -181,7 +181,7 @@ export function ConcurrencyCard({ endpoint, tenant, initial, plan }: { endpoint:
       form={form}
       id="concurrency"
       title={$t("components.defaults-cards.runsAtOnce")}
-      description={form.value.trim() === "" ? (plan ? $t("components.defaults-cards.emptyThePlanSAtA", { plan: String(plan) }) : $t("components.defaults-cards.noCapAsManyAsThe")) : $t("components.defaults-cards.atMostRunsDriveAtThe", { v0: String(Number(form.value) || 0) })}
+      description={form.value.trim() === "" ? (plan ? $t("components.defaults-cards.emptyThePlanSAtA", { plan: plan }) : $t("components.defaults-cards.noCapAsManyAsThe")) : $t("components.defaults-cards.atMostRunsDriveAtThe", { v0: Number(form.value) || 0 })}
       hint={<>{$rich("components.defaults-cards.concurrencyInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       <Input type="number" min={1} max={64} step={1} aria-label={$t("components.defaults-cards.runsAtOnce")} value={form.value} onChange={(e) => form.setValue(e.target.value)} placeholder="plan" className="max-w-[8rem]" />
@@ -262,7 +262,7 @@ export function ComputeCard({
     if (level !== "account") setLive((l) => ({ ...l, pool: { vcpu: c?.vcpu ?? null, memGiB: c?.memGiB ?? null, diskGiB: c?.diskGiB ?? null } }));
     return { vcpu: str(c?.vcpu), memGiB: str(c?.memGiB), diskGiB: str(c?.diskGiB) };
   });
-  const of = (used: number, cap: number | null | undefined, unit: string) => (cap === null || cap === undefined ? $t("components.defaults-cards.noCap", { used: String(used), unit: String(unit) }) : $t("components.defaults-cards.usedOfCap", { used: String(used), cap: String(cap), unit }));
+  const of = (used: number, cap: number | null | undefined, unit: string) => (cap === null || cap === undefined ? level !== "account" ? $t("components.defaults-cards.usedOnly", { used, unit }) : $t("components.defaults-cards.noCap", { used: used, unit: String(unit) }) : $t("components.defaults-cards.usedOfCap", { used: used, cap: cap, unit }));
   const from = live.pool.source === "plan" ? $t("components.defaults-cards.thePlanS") : live.pool.source === "account" ? $t("components.defaults-cards.yourOwnBelow") : live.pool.source === "install" ? $t("components.defaults-cards.thisInstallS") : null;
   const words = LEVEL_WORDS[level];
   return (
@@ -282,6 +282,7 @@ export function ComputeCard({
         </span>
         {outer && (
           <span className="text-fg-muted">
+            {live.pool.vcpu == null && live.pool.memGiB == null && live.pool.diskGiB == null && <>{level === "flow" ? $t("components.defaults-cards.noOwnCapFlow") : $t("components.defaults-cards.noOwnCap")}{" "}</>}
             {$t("components.defaults-cards.accountAllowsPool", { vcpu: amount(outer.vcpu), mem: amount(outer.memGiB), disk: amount(outer.diskGiB) })}
           </span>
         )}
@@ -294,12 +295,12 @@ export function ComputeCard({
           <span className="text-fg-muted">
             {live.runsWaiting.waiting !== null ? (
               <>
-                {$rich("components.defaults-cards.ofRunsWaitingForTheirTurn", { waiting: String(live.runsWaiting.waiting), limit: String(live.runsWaiting.limit), span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}
+                {$rich("components.defaults-cards.ofRunsWaitingForTheirTurn", { waiting: live.runsWaiting.waiting, limit: live.runsWaiting.limit, span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}
               </>
             ) : (
-              <>{$rich("components.defaults-cards.upToRunsMayWaitFor", { limit: String(live.runsWaiting.limit), span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}</>
+              <>{$rich("components.defaults-cards.upToRunsMayWaitFor", { limit: live.runsWaiting.limit, span: (chunks) => <span className="tabular-nums text-fg">{chunks}</span> })}</>
             )}
-            {" "}{$t("components.defaults-cards.whileWaitANewRunIs", { limit: String(live.runsWaiting.limit) })}
+            {" "}{$t("components.defaults-cards.whileWaitANewRunIs", { limit: live.runsWaiting.limit })}
           </span>
         )}
         {live.waiting.length > 0 && (
@@ -314,12 +315,12 @@ export function ComputeCard({
                     {w.flow} · {w.agent}
                   </a>{" "}
                   <span className="tabular-nums">
-                    {$t("components.defaults-cards.vcpuGib", { cpus: String(w.cpus), memGiB: String(w.memGiB) })}{w.diskGiB ? $t("components.defaults-cards.gibDisk2", { diskGiB: String(w.diskGiB) }) : ""}{now !== null ? `, ${waitedFor(w.since, now)}` : ""}
+                    {$t("components.defaults-cards.vcpuGib", { cpus: w.cpus, memGiB: w.memGiB })}{w.diskGiB ? $t("components.defaults-cards.gibDisk2", { diskGiB: w.diskGiB }) : ""}{now !== null ? `, ${waitedFor(w.since, now)}` : ""}
                   </span>{" "}
                   — {w.why}
                 </li>
               ))}
-              {live.waiting.length > 5 && <li>{$t("components.defaults-cards.andMore", { length: String(live.waiting.length - 5) })}</li>}
+              {live.waiting.length > 5 && <li>{$t("components.defaults-cards.andMore", { length: live.waiting.length - 5 })}</li>}
             </ul>
           </div>
         )}
@@ -338,7 +339,7 @@ export function ComputeCard({
 /** How long ago a wait began, in words: "waiting 3 min", "waiting 2 h". */
 function waitedFor(since: string, now: number): string {
   const m = Math.max(0, Math.round((now - Date.parse(since)) / 60_000));
-  return m < 1 ? $t("components.defaults-cards.waitingUnderAMinute") : m < 120 ? $t("components.defaults-cards.waitingMin", { m: String(m) }) : $t("components.defaults-cards.waitingH", { v0: String(Math.round(m / 60)) });
+  return m < 1 ? $t("components.defaults-cards.waitingUnderAMinute") : m < 120 ? $t("components.defaults-cards.waitingMin", { m: m }) : $t("components.defaults-cards.waitingH", { v0: Math.round(m / 60) });
 }
 
 /** owner: — governance. Who answers for every agent and flow here that names none. */
