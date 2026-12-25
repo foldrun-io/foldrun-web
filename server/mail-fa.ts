@@ -129,3 +129,14 @@ export function securityNoticeMail(what: string, to: string, ip: string | null, 
       `اگر شما نبوده‌اید، همین حالا از صفحه ورود «فراموشی رمز عبور» را بزنید و بعد در پروفایل، نشست‌ها و کلیدهای API را بررسی کنید.\n`,
   };
 }
+
+/** Support answered a case (support-cases.ts). */
+export function caseAnsweredMail(number: number, subject: string, body: string, url: string, name: string, tenant: string): FaMail {
+  return {
+    subject: `پشتیبانی ${name} پاسخ داد: ${subject}`,
+    text:
+      `پشتیبانی ${name} به درخواست شمارهٔ ${faDigits(number)} سازمان «${tenant}» با موضوع «${subject}» پاسخ داد:\n\n` +
+      `${body}\n\n` +
+      `همهٔ گفتگو را در داشبورد ببینید و پاسخ دهید:\n${url}\n`,
+  };
+}

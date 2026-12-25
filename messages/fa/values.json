@@ -335,5 +335,25 @@
       "label": "خبرهای محصول",
       "about": "آنچه در {brand} تغییر کرده است. به‌ندرت."
     }
+  },
+  "caseStatus": {
+    "open": "در انتظار پشتیبانی",
+    "pending": "در انتظار پاسخ شما",
+    "closed": "بسته"
+  },
+  "caseSeverity": {
+    "low": "کم",
+    "normal": "معمولی",
+    "high": "زیاد",
+    "urgent": "فوری"
+  },
+  "caseCategory": {
+    "account": "سازمان و ورود",
+    "billing": "صورت‌حساب",
+    "technical": "مشکل فنی",
+    "agents": "ایجنت‌ها و فلوها",
+    "models": "مدل‌ها",
+    "security": "امنیت",
+    "other": "موضوع دیگر"
   }
 }

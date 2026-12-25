@@ -46,6 +46,10 @@ export type AuditAction =
   | "webhook.updated"
   | "webhook.deleted"
   | "apikey.require_customer"
+  // A support case opened, closed or opened again by a member (app/v1/support-cases).
+  | "case.opened"
+  | "case.closed"
+  | "case.reopened"
   | "organization.resumed"
   // The account joined or left the beta (app/v1/organization/beta).
   | "organization.beta_joined"

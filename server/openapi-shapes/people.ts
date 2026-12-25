@@ -12,6 +12,23 @@ const SignedIn = {
 };
 
 /** One live session, as server/sessions.ts listSessions keeps it. */
+/** A support case, as the person who opened it reads it (platform support-cases.ts). */
+const SupportCase = obj({
+  id: str("sc_…"),
+  number: { type: "integer", description: "what people call it by" },
+  subject: str(),
+  category: str("account | billing | technical | agents | models | security | other"),
+  severity: str("low | normal | high | urgent"),
+  status: str("open (waits on support) | pending (waits on you) | closed"),
+  lastFrom: str("customer | support: whose message is the last"),
+  answerDueAt: nstr("when support promised its first answer; null when none is promised or it was answered"),
+  solved: { type: ["boolean", "null"], description: "what was said when it was closed" },
+  openedBy: nstr("the member's address"),
+  createdAt: str("ISO 8601"),
+  updatedAt: str("ISO 8601"),
+  closedAt: nstr("ISO 8601"),
+}, ["id", "number", "subject", "category", "severity", "status", "lastFrom", "answerDueAt", "solved", "openedBy", "createdAt", "updatedAt", "closedAt"]);
+const CaseFilesIn = arr(obj({ name: str("at most 120 characters"), type: str("image/png, image/jpeg, image/gif, image/webp, application/pdf, text/plain, text/csv or application/json"), data: str("the bytes as base64, at most 2 MB") }, ["name", "type", "data"]), "at most three; always handed out as downloads");
 const SessionRow = obj({
   id: str(),
   userId: str(),
@@ -698,6 +715,47 @@ export const SHAPES: Record<string, Shape> = {
       }, ["id", "kind", "text", "client", "status", "receivedAt"]), "what you sent, newest first, without its context"),
     }, ["feedback"]),
   },
+  "GET /v1/support-cases": {
+    query: [{ name: "status", description: "open | pending | closed" }, { name: "limit", description: "how many, 1–100 (default 50)" }, { name: "before", description: "the id of the last case of the page before" }],
+    response: obj({ cases: arr(SupportCase, "the last changed first"), more: bool }, ["cases", "more"]),
+  },
+  "POST /v1/support-cases": {
+    body: obj({
+      subject: str("3 to 200 characters"),
+      category: { type: "string", enum: ["account", "billing", "technical", "agents", "models", "security", "other"] },
+      severity: { type: "string", enum: ["low", "normal", "high", "urgent"], description: "normal when absent" },
+      body: str("the message, at most 20,000 characters"),
+      files: CaseFilesIn,
+    }, ["subject", "category", "body"]),
+    status: "201",
+    response: obj({ case: SupportCase }, ["case"]),
+  },
+  "GET /v1/support-cases/{id}": {
+    response: obj({
+      case: SupportCase,
+      messages: arr(obj({
+        id: str(),
+        from: str("customer | support"),
+        author: nstr("the member's address; null for support and for a key with no person"),
+        body: str(),
+        files: arr(obj({ id: str(), name: str(), type: str(), size: { type: "integer" } }, ["id", "name", "type", "size"])),
+        createdAt: str("ISO 8601"),
+      }, ["id", "from", "author", "body", "files", "createdAt"]), "oldest first"),
+    }, ["case", "messages"]),
+  },
+  "POST /v1/support-cases/{id}/messages": {
+    body: obj({ body: str("the message, at most 20,000 characters"), files: CaseFilesIn }, ["body"]),
+    status: "201",
+    response: obj({ case: SupportCase }, ["case"]),
+  },
+  "POST /v1/support-cases/{id}/close": {
+    body: obj({ solved: { type: "boolean", description: "whether it was solved; leave it out to say nothing" } }),
+    response: obj({ case: SupportCase }, ["case"]),
+  },
+  "GET /v1/support-cases/{id}/files/{fileId}": {
+    media: { type: "*/*", schema: { type: "string", format: "binary" }, description: "the file, always an attachment (nosniff)" },
+  },
+  "POST /v1/support-cases/{id}/reopen": { noBody: "the path names the case; a message goes to its messages", response: obj({ case: SupportCase }, ["case"]) },
   "GET /v1/me/notifications": { response: MailPreferences },
   "PATCH /v1/me/notifications": {
     body: obj({
