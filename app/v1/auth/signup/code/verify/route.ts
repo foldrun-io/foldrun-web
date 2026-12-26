@@ -23,6 +23,7 @@ import { errorResponse, refuse } from "@/server/api";
 import { refuseNonText } from "@/server/auth-input";
 import { jsonObject } from "@/server/body";
 import { clientIp, tooManyAttempts } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { opsLog } from "@/lib/ops-log.ts";
 import { audit } from "@/server/audit";
 import { hostBrand } from "@/server/brand";
@@ -31,7 +32,7 @@ import { CHALLENGE, CONTACT_CODE_FAILED, SIGNUP_COOKIE, checkSignupCodes, setUse
 import { normalisePhone, maskPhone } from "@/server/phone-numbers";
 import { smsAvailable } from "@/server/sms";
 import { codeGateBlocked, codeGateFailed, codeGateKey } from "@/server/code-gate";
-import { createUserWithoutPassword, findUser, findUserById, freeAccountNameFor, hasUsers, mintSession, sessionCookieOptions, setEmailVerified, SESSION_COOKIE, type UserRecord } from "@/server/users";
+import { createUserWithoutPassword, findUser, findUserById, freeAccountNameFor, hasUsers, mintSession, recordSignupOrigin, sessionCookieOptions, setEmailVerified, SESSION_COOKIE, type UserRecord } from "@/server/users";
 import { NAME_TAKEN } from "@/server/account-names";
 import { landingProject } from "@/server/landing-project";
 import { grantTrialIfEarned } from "@/server/trial";
@@ -105,7 +106,9 @@ export async function POST(req: NextRequest) {
     await grantTrialIfEarned(user).catch((err) => opsError("auth.signup_trial_not_granted", err, { tenant: user!.tenant }, "warn"));
     const workspace = await landingProject(user.tenant);
     const fresh = (await findUserById(user.id)) ?? user;
-    const session = await mintSession(fresh, req.headers.get("user-agent"), { method: "email-code" });
+    const origin = requestOriginFull(req);
+    const session = await mintSession(fresh, req.headers.get("user-agent"), { method: "email-code", origin });
+    recordSignupOrigin(fresh.id, origin);
     await audit("login", { actor: fresh.email, tenant: fresh.tenant, subject: session.sessionId, detail: { method: "email-code", at: "sign-up" } });
     const res = versionedJson(req, { ok: true, tenant: fresh.tenant, workspace, phone: phoneKept });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));

@@ -21,6 +21,7 @@ import { errorResponse, refuse } from "@/server/api";
 import { refuseNonText } from "@/server/auth-input";
 import { jsonObject } from "@/server/body";
 import { clientIp, tooManyAttempts } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { opsError } from "@/lib/ops-log.ts";
 import { hostBrand } from "@/server/brand";
 import { publicSignup } from "@/server/signup";
@@ -67,10 +68,13 @@ export async function POST(req: NextRequest) {
     // Per address and brand; past it the same answer and nothing done, so a 429 never says an address was sent before.
     const byEmail = await rateLimit(`waitlist:email:${brand}:${email}`, PER_EMAIL.limit, PER_EMAIL.windowSec);
     if (!byEmail.allowed) return NextResponse.json({ ok: true });
+    // Where they joined from (operator-only). Read now, while the request is in
+    // hand; the write happens after the answer, so it never holds up the join.
+    const origin = requestOriginFull(req);
     // After the answer, so its timing says nothing either.
     later(async () => {
       if (await findUser(email)) return;
-      const joined = await joinWaitlist(brand, email, locale);
+      const joined = await joinWaitlist(brand, email, locale, origin);
       if (joined.added) await mailJoined(brand, email, joined.place, locale);
     });
     return NextResponse.json({ ok: true });

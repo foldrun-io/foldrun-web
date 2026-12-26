@@ -14,11 +14,12 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { rateLimit } from "@/platform/cache";
 import { clientIp } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { hostBrand } from "@/server/brand";
 import { publicOrigin } from "@/server/auth-flows";
 import { audit } from "@/server/audit";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
-import { mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
+import { mintSession, recordSignupOrigin, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { mintToken, hashFingerprint, CHALLENGE_TTL_MS } from "@/server/auth-tokens";
 import { landingProject } from "@/server/landing-project";
 import { exchangeCode, identityProvider, isProvider, personFromToken, providerConfig, ProviderError, unseal } from "@/server/sign-in-providers";
@@ -82,7 +83,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
       to.hash = `mfa=${challenge}`;
       return finish(NextResponse.redirect(to, 303));
     }
-    const session = await mintSession(user, req.headers.get("user-agent"), { method: provider });
+    const origin = requestOriginFull(req);
+    const session = await mintSession(user, req.headers.get("user-agent"), { method: provider, origin });
+    // A brand-new account opened with the provider: record where it came from too.
+    if (found.created) recordSignupOrigin(user.id, origin);
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: provider, ...(found.created ? { signedUp: true } : {}) } });
     const workspace = next === "/dashboard" ? await landingProject(user.tenant) : null;
     const target = next !== "/dashboard" ? next : workspace ? `/dashboard/${workspace}` : "/dashboard";

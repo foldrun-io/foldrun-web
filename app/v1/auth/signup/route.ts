@@ -17,7 +17,8 @@ import { verifyLink, publicOrigin } from "@/server/auth-flows";
 import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
-import { acceptInvite, createLinkedAccount, doorOf, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
+import { requestOriginFull } from "@/server/origin";
+import { acceptInvite, createLinkedAccount, doorOf, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, recordSignupOrigin, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
 import { cloudagentSignupPaused, signupModesSeated } from "@/server/signup";
 import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
@@ -125,7 +126,9 @@ export async function POST(req: NextRequest) {
       await setEmailVerified(user.id, user.email);
       await audit("organization.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: "link", from: link.from } });
       const workspace = await landingProject(user.tenant);
-      const session = await mintSession(user, req.headers.get("user-agent"));
+      const origin = requestOriginFull(req);
+      const session = await mintSession(user, req.headers.get("user-agent"), { origin });
+      recordSignupOrigin(user.id, origin);
       const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace, ...(link.next ? { next: link.next } : {}) });
       res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
       return res;
@@ -191,7 +194,10 @@ export async function POST(req: NextRequest) {
     // joiner landing in a team with none cannot race a create to its last slot.
     const workspace = await landingProject(user.tenant);
 
-    const session = await mintSession(user, req.headers.get('user-agent'));
+    const origin = requestOriginFull(req);
+    const session = await mintSession(user, req.headers.get('user-agent'), { origin });
+    // A fresh account (not a joiner accepting an invite): record where it was opened from.
+    if (!joined) recordSignupOrigin(user.id, origin);
     const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return res;

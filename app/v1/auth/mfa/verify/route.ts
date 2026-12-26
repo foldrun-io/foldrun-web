@@ -22,6 +22,7 @@ import { audit } from "@/server/audit";
 import { listWorkspaces } from "@/lib/store";
 import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { clientIp } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { sendSecurityNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
 import { signInMethod } from "@/server/sessions";
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
     if (how === "totp") await rebindMfa(user.id).catch(() => false);
     // How the person got as far as the challenge: a password, an emailed code, or GitHub / GitLab (FOL-539).
     const method = signInMethod(claims.m);
-    const session = await mintSession(user, req.headers.get("user-agent"), { mfa: true, method });
+    const session = await mintSession(user, req.headers.get("user-agent"), { mfa: true, method, origin: requestOriginFull(req) });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { mfa: how, method } });
     const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null, ...(how === "backup" ? { backupUsed: true } : {}) });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
