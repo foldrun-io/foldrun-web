@@ -29,6 +29,7 @@ import { opsLog } from "@/lib/ops-log.ts";
 import { errorResponse, ApiError } from "@/server/api";
 import { sendSecurityNotice } from "@/server/email";
 import { clientIp } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { jsonObject } from "@/server/body";
 
 const INVALID = "that link is not valid — it may have expired or been used";
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;
     if (fresh.mfaSecret) return versionedJson(req, { ok: true, account: user.tenant, signIn: true });
-    const session = await mintSession(fresh, req.headers.get("user-agent"));
+    const session = await mintSession(fresh, req.headers.get("user-agent"), { origin: requestOriginFull(req) });
     const res = versionedJson(req, { ok: true, account: user.tenant });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return res;

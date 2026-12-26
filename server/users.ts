@@ -24,7 +24,7 @@ import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
 import { commitMembership, memberFileContents, withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import { anyAccountRetired, accountNameRetired, INSTALL_DIRS } from "@/platform/retired-names.ts";
-import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
+import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK, setSignupOriginDb, setLoginOriginDb, usersOriginDb, type UserOrigin } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
 import { ormRequired, schema, tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
@@ -846,15 +846,54 @@ const sign = sessionMac;
  * same in both; what differs is whether the payload names a revocable session
  * or the user directly.
  */
+/** Where a sign-up or sign-in came from (server/origin.ts: a trusted client IP
+ *  and a two-letter country). Operator-only. */
+export type SignInOrigin = { ip: string | null; country: string | null };
+
+/** Record where a brand-new account was created from. Best effort: a failure
+ *  never blocks the sign-up (owner, 26 Dec 2026), and it is fire-and-forget on
+ *  the long-lived server. DB installs only; a file-mode self-host keeps none. */
+export function recordSignupOrigin(userId: string, origin: SignInOrigin): void {
+  if (!databaseEnabled() || (!origin.ip && !origin.country)) return;
+  void setSignupOriginDb(userId, origin).catch(() => {});
+}
+
+/** Record where a person last signed in from, on any login door. Writes even
+ *  when the origin is unknown (both null): the sign-in still happened, so it
+ *  refreshes lastLoginAt and clears a stale earlier origin, rather than leaving
+ *  an older sign-in showing as the latest (Codex, 26 Dec 2026). Best effort:
+ *  never blocks the sign-in. DB installs only. */
+export function recordLoginOrigin(userId: string, origin: SignInOrigin): void {
+  if (!databaseEnabled()) return;
+  void setLoginOriginDb(userId, origin).catch(() => {});
+}
+
+/** Where several people signed up and last signed in from, by id, for the
+ *  operator console only (never a customer surface). DB installs only; a
+ *  file-mode self-host returns an empty map. */
+export async function usersOrigin(ids: string[]): Promise<Map<string, UserOrigin>> {
+  if (!databaseEnabled() || ids.length === 0) return new Map();
+  return usersOriginDb(ids);
+}
+
 export async function mintSession(
   user: UserRecord,
   userAgent?: string | null,
-  how: { audience?: string | null; mfa?: boolean; method?: SignInMethod; /** a session that continues another (moving to another account): it ends when that one would have, with the second factor as old as it was */ continues?: { expires: number; mfaAt?: Date | null }; /** the transaction to write the row in (moveSession) */ on?: UsersTx } = {},
+  how: { audience?: string | null; mfa?: boolean; method?: SignInMethod; /** where the sign-in came from (operator-only, best effort) */ origin?: SignInOrigin; /** a session that continues another (moving to another account): it ends when that one would have, with the second factor as old as it was */ continues?: { expires: number; mfaAt?: Date | null }; /** the transaction to write the row in (moveSession) */ on?: UsersTx } = {},
 ): Promise<{ value: string; expires: Date; sessionId: string | null }> {
+  // Where they signed in from, recorded only AFTER the session is created, so a
+  // failed session insert never leaves a login that did not complete as the
+  // latest one (Codex, 26 Dec 2026). Best effort, never awaited, so a slow or
+  // failed write never holds up the sign-in. Not for an account-switch
+  // (moveSession passes `continues` and no origin).
+  const login = (): void => {
+    if (how.origin && !how.continues) recordLoginOrigin(user.id, how.origin);
+  };
   const expires = how.continues ? new Date(how.continues.expires) : sessionExpiry();
   if (revocable()) {
     const id = newSessionId();
     await recordSession(id, user.id, user.tenant, expires, userAgent ?? null, { audience: how.audience, mfa: how.mfa, method: how.method, mfaAt: how.continues?.mfaAt ?? null, membership: user.membership ?? null }, how.on);
+    login();
     const payload = `${id}.${expires.getTime()}`;
     // v3: a session for a stay with an id, an account they joined (FOL-464).
     // Signed as v3, so a release from before joined accounts, which would
@@ -862,6 +901,10 @@ export async function mintSession(
     // under an older name: the signature is over the name too.
     return { value: user.membership ? `v3.${payload}.${sign(`v3.${payload}`)}` : `v2.${payload}.${sign(payload)}`, expires, sessionId: id };
   }
+  // A file-mode session is a signed token, not an inserted row, so it cannot
+  // fail to be created: record the origin here, the same point as the revocable
+  // branch's (after the session exists).
+  login();
   // The password's fingerprint is in it, so a reset (or a password change)
   // ends every file-mode session as it ends the rows of a database install
   // (Codex, FOL-317: an old cookie kept working after the inbox owner's reset).

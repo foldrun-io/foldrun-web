@@ -15,6 +15,7 @@ import { rateLimit } from "@/platform/cache";
 import { audit } from "@/server/audit";
 import { errorResponse, refuse } from "@/server/api";
 import { clientIp, tooManyAttempts } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { finishSignIn, PASSKEY_COOKIE, PASSKEY_COOKIE_PATH, PASSKEY_FAILED, PasskeyRefused } from "@/server/passkeys";
 import { findUserById, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { listWorkspaces } from "@/lib/store";
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     }
     const user = await findUserById(found.userId);
     if (!user) return clear(refuse(PASSKEY_FAILED, 401));
-    const session = await mintSession(user, req.headers.get("user-agent"), { method: "passkey", mfa: true });
+    const session = await mintSession(user, req.headers.get("user-agent"), { method: "passkey", mfa: true, origin: requestOriginFull(req) });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: "passkey", passkey: found.passkey.id } });
     const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));

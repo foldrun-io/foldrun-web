@@ -43,6 +43,7 @@ import { createApiKey, revokeApiKey, coarseIp, CLI_KEY_DAYS, CLI_MODEL_GRANT, ty
 import { gatewayOffered } from "./gateway-keys.ts";
 import { can } from "@/platform/permissions.ts";
 import { clientIp } from "./limits.ts";
+import { clientCountry } from "./origin.ts";
 import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { DESKTOP_HOST, DESKTOP_KEY_DAYS, type PkceBinding } from "./oauth-sign-in.ts";
@@ -189,11 +190,10 @@ function newCode(taken: Set<string>): string {
 export function requestOrigin(req: { headers: Headers }): { network: string | null; country: string | null } {
   const ip = clientIp(req);
   if (!ip) return { network: null, country: null };
-  const country = process.env.FOLDRUN_TRUST_PROXY === "cloudflare" ? (req.headers.get("cf-ipcountry")?.trim().toUpperCase() ?? null) : null;
   return {
     network: coarseIp(new Headers({ "x-forwarded-for": ip })),
-    // XX is Cloudflare's "unknown"; T1 (Tor) is not a country.
-    country: country && /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null,
+    // One rule for the country (server/origin.ts): two letters, never XX (unknown) or T1 (Tor).
+    country: clientCountry(req),
   };
 }
 

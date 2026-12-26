@@ -6,6 +6,7 @@ import { pageBrand } from "@/server/brand";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { NextRequest } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { verifyPassword, findUser, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { sendSecurityNotice } from "@/server/email";
 import { listWorkspaces } from "@/lib/store";
@@ -130,7 +131,7 @@ export async function POST(req: NextRequest) {
       return versionedJson(req, { ok: true, mfa: true, challenge });
     }
 
-    const session = await mintSession(user, req.headers.get('user-agent'), { method: "password" });
+    const session = await mintSession(user, req.headers.get('user-agent'), { method: "password", origin: requestOriginFull(req) });
     await audit('login', { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: "password" } });
     const res = versionedJson(req, {
       ok: true,

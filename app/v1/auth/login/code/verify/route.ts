@@ -24,6 +24,7 @@ import { errorResponse, refuse } from "@/server/api";
 import { refuseNonText } from "@/server/auth-input";
 import { mintToken, hashFingerprint, CHALLENGE_TTL_MS } from "@/server/auth-tokens";
 import { clientIp, tooManyAttempts } from "@/server/limits";
+import { requestOriginFull } from "@/server/origin";
 import { CHALLENGE, CHALLENGE_COOKIE, CODE_FAILED, codeSignInAvailable, holdFloor, verifyCode } from "@/server/login-codes";
 import { codeGateBlocked, codeGateFailed, codeGateKey } from "@/server/code-gate";
 import { findUserById, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
       const challengeToken = mintToken("mfa-challenge", { u: user.id, m: method, h: hashFingerprint(user.hash) }, CHALLENGE_TTL_MS);
       return done(versionedJson(req, { ok: true, mfa: true, challenge: challengeToken }));
     }
-    const session = await mintSession(user, req.headers.get("user-agent"), { method });
+    const session = await mintSession(user, req.headers.get("user-agent"), { method, origin: requestOriginFull(req) });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method } });
     const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));

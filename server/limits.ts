@@ -120,7 +120,7 @@ function cloudagentVisitor(req: Pick<NextRequest, "headers">): string | null {
  * CloudAgent host only. The relay holds only its own secret, so a stolen copy proves nothing on
  * foldrun's names, and the ALB forwards it only from the relay's address for CloudAgent's names.
  */
-function fromOurEdge(req: Pick<NextRequest, "headers">): boolean {
+export function fromOurEdge(req: Pick<NextRequest, "headers">): boolean {
   const got = req.headers.get("x-foldrun-edge");
   if (sameSecret(got, process.env.FOLDRUN_EDGE_SECRET ?? "")) return true;
   const relay = process.env.FOLDRUN_RELAY_SECRET ?? "";
