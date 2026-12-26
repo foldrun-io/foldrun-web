@@ -272,7 +272,7 @@
     "example_flag": "The registered example. Off by default and read by nothing: turning it on changes nothing. Use it to try the console, the API and the CLI.",
     "beta_program": "This organization's opt-in to beta features: every flag marked beta is on for it before its rollout reaches it. The organization's admins turn it on or off (Settings → Advanced); the operator may too.",
     "example_beta": "The registered example of a beta flag: on for organizations in the beta, off for the rest, and read by nothing — turning it on changes nothing.",
-    "code_run": "Your organization's keys and MCP may run bash in a cloud sandbox of their own (POST /v1/code, the code_run server tool), charged at compute prices."
+    "code_run": "Your organization's keys and MCP may run bash in a cloud sandbox of their own (POST /v1/code_execution, the code_execution server tool), charged at compute prices."
   },
   "historyNote": {
     "start": "versions start here"
