@@ -10,7 +10,7 @@
 # The context is that parent folder (docker-compose.yml says so); the ignore
 # file is Dockerfile.dockerignore beside this file.
 
-ARG NODE_IMAGE=node:22.23.4-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+ARG NODE_IMAGE=node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app
