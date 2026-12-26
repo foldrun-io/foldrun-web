@@ -69,7 +69,8 @@ async function deliver(req: NextRequest, ctx: Context) {
         const headers = new Headers(req.headers);
         headers.delete("authorization");
         headers.delete("x-api-key");
-        req = new NextRequest(req, { headers });
+        // By its parts: Next hands a route a wrapped request, which cannot be copied whole.
+        req = new NextRequest(req.url, { method: req.method, headers, signal: req.signal, ...(req.body ? { body: req.body, duplex: "half" as const } : {}) });
       }
       if (target.kind === "event") return receiveEvent(req, target, presented);
       if (target.kind === "email") return receiveEmail(req, target, presented, receivedAt, start);

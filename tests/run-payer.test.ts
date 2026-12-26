@@ -86,7 +86,10 @@ for (const kind of ["webhook", "email"] as const) {
     fs.writeFileSync(path.join(ws, "flows", kind + ".md"), `---\ntrigger: ${kind}\noverlap: queue\n---\n\n1. [[writer]] — draft it\n`);
     const url = webhookPath(TENANT, WS, kind, kind);
     for (const key of [cli, undefined]) {
-      const res = await inbound.POST(req({ key }, url, { text: "hello" }), { params: Promise.resolve({ id: path.basename(url) }) });
+      // Next hands a route a wrapped request: copying it whole answered every keyed delivery with a 500 (dev, 26 Dec 2026).
+      const given = req({ key }, url, { text: "hello" });
+      const wrapped = new Proxy(given, { get: (r, k) => { const v = Reflect.get(r, k, r); return typeof v === "function" ? v.bind(r) : v; } });
+      const res = await inbound.POST(wrapped, { params: Promise.resolve({ id: path.basename(url) }) });
       assert.equal(res.status, 200, await res.clone().text());
       const run = readRun(TENANT, WS, (await res.json()).runId)!;
       assert.equal(run.startedBy ?? null, key ? editor.email : null);
