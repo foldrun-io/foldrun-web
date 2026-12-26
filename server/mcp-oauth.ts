@@ -441,11 +441,11 @@ export async function registerClient(body: unknown): Promise<Record<string, unkn
   const all = await clients.all(INSTALL);
   if (Object.keys(all).length >= MAX_CLIENTS) {
     // At the ceiling, make room from registrations nobody ever approved and
-    // that are a day old — what a flood of registrations leaves behind —
+    // that are an hour old (a code lives ten minutes) — what a flood of registrations leaves behind —
     // rather than turning every new app away.
-    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const hourAgo = Date.now() - 60 * 60 * 1000;
     // Only self-registered apps: an admin's machine client is never "stale".
-    const stale = Object.values(all).filter((c) => c.kind === "dcr" && !c.lastApprovedAt && Date.parse(c.createdAt) < dayAgo).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const stale = Object.values(all).filter((c) => c.kind === "dcr" && !c.lastApprovedAt && Date.parse(c.createdAt) < hourAgo).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     for (const c of stale.slice(0, 100)) await clients.remove(INSTALL, c.client_id);
     if (!stale.length) throw new OAuthError("temporarily_unavailable", "this install holds as many registered apps as it takes", 503);
   }

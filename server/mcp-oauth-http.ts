@@ -5,17 +5,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/platform/cache";
 import { OAuthError } from "./mcp-oauth.ts";
+import { gateKey } from "./code-gate.ts";
 import { clientIp } from "./limits.ts";
 import { reportError } from "./api.ts";
 
-/** The two open endpoints, per address: registering is rare (an app does it
+/** The two open endpoints, per address (an IPv6 one by its /64, or one line would have a new limit per address): registering is rare (an app does it
  *  once), exchanging is a few calls an hour per connection. Over it, OAuth's
  *  own 429 shape with Retry-After. */
 export const OPEN_LIMITS = { register: { limit: 30, windowSec: 3600 }, token: { limit: 120, windowSec: 60 } } as const;
 
 export async function openLimit(req: NextRequest, which: keyof typeof OPEN_LIMITS): Promise<NextResponse | null> {
   const { limit, windowSec } = OPEN_LIMITS[which];
-  const v = await rateLimit(`mcp-oauth:${which}:${clientIp(req) ?? "unknown"}`, limit, windowSec);
+  const ip = clientIp(req);
+  const v = await rateLimit(`mcp-oauth:${which}:${gateKey(ip) ?? ip ?? "unknown"}`, limit, windowSec);
   if (v.allowed) return null;
   return NextResponse.json(
     { error: "slow_down", error_description: `at most ${limit} ${which === "register" ? "registrations an hour" : "token requests a minute"} from one address — retry in ${v.retryAfter}s`, retry_after: v.retryAfter },
